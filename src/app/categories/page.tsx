@@ -1,0 +1,259 @@
+"use client";
+
+import { useState, useMemo } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Tags, Plus, Trash2, Search } from "lucide-react";
+import { AppShell } from "../../components/AppShell";
+import {
+  createCategory,
+  deleteCategory,
+  getBudgetWorkspace,
+  getCategories,
+  type CategoryItem,
+} from "../../api";
+import { formatNPR } from "../../lib/format";
+
+export default function CategoriesPage() {
+  const queryClient = useQueryClient();
+  const [newName, setNewName] = useState("");
+  const [search, setSearch] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const { data: categories = [], isLoading } = useQuery<CategoryItem[]>({
+    queryKey: ["categories"],
+    queryFn: getCategories,
+    retry: false,
+  });
+
+  const { data: workspaceData } = useQuery({
+    queryKey: ["budget-workspace"],
+    queryFn: getBudgetWorkspace,
+    retry: false,
+  });
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return categories;
+    return categories.filter((c) => c.name.toLowerCase().includes(q));
+  }, [categories, search]);
+
+  const workbookCategories = useMemo(() => {
+    const map = new Map<string, { category: string; bucket: string; total: number }>();
+    (workspaceData?.months ?? []).forEach((m) => {
+      (m.expenses ?? []).forEach((exp) => {
+        const key = `${exp.bucket}::${exp.category}`;
+        const existing = map.get(key);
+        if (existing) {
+          existing.total += exp.amount;
+        } else {
+          map.set(key, {
+            category: exp.category,
+            bucket: exp.bucket,
+            total: exp.amount,
+          });
+        }
+      });
+    });
+    return Array.from(map.values()).sort((a, b) =>
+      a.bucket.localeCompare(b.bucket) || a.category.localeCompare(b.category),
+    );
+  }, [workspaceData]);
+
+  const totalTracked = useMemo(
+    () => categories.reduce((s, c) => s + c.total_amount, 0),
+    [categories],
+  );
+  const defaultCount = categories.filter((c) => c.is_default).length;
+  const customCount = categories.length - defaultCount;
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    setSaving(true);
+    setError("");
+    try {
+      await createCategory(trimmed);
+      setNewName("");
+      await queryClient.invalidateQueries({ queryKey: ["categories"] });
+    } catch {
+      setError("Could not create category (it may already exist).");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (cat: CategoryItem) => {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(`Delete category "${cat.name}"?`)
+    ) {
+      return;
+    }
+    setError("");
+    try {
+      await deleteCategory(cat.id);
+      await queryClient.invalidateQueries({ queryKey: ["categories"] });
+    } catch {
+      setError("Could not delete category.");
+    }
+  };
+
+  return (
+    <AppShell
+      title="Categories"
+      subtitle="Transaction NLP categories and workbook budget categories"
+    >
+      <div className="space-y-8">
+        {/* Summary Strip */}
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-6 pb-6 border-b border-border">
+          <div>
+            <p className="text-xs text-muted-foreground">Total Categories</p>
+            <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-foreground mt-1">
+              {categories.length}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">Default</p>
+            <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-foreground mt-1">
+              {defaultCount}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">Custom</p>
+            <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-primary mt-1">
+              {customCount}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">Tracked Spend</p>
+            <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-foreground mt-1">
+              {formatNPR(totalTracked)}
+            </p>
+          </div>
+        </section>
+
+        {/* Add & Search */}
+        <section className="space-y-3">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <form onSubmit={handleCreate} className="flex gap-2">
+              <input
+                type="text"
+                required
+                placeholder="New category name (e.g. Subscriptions)"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                className="flex-1 h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm"
+              />
+              <button
+                type="submit"
+                disabled={saving}
+                className="flex items-center gap-1.5 h-11 lg:h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+              >
+                <Plus className="size-4" />
+                <span>{saving ? "Adding..." : "Add Category"}</span>
+              </button>
+            </form>
+
+            <div className="relative">
+              <Search className="size-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Filter categories..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full h-11 lg:h-9 pl-9 pr-3 rounded-md bg-background border border-input text-base lg:text-sm"
+              />
+            </div>
+          </div>
+
+          {error && <p className="text-xs text-destructive">{error}</p>}
+        </section>
+
+        {/* Transaction Categories */}
+        <section className="space-y-3">
+          <h2 className="text-base font-bold text-foreground flex items-center gap-2">
+            <Tags className="size-4 text-primary" />
+            <span>Transaction Categories ({filtered.length})</span>
+          </h2>
+
+          {isLoading ? (
+            <div className="h-48 rounded-md bg-muted animate-pulse" />
+          ) : filtered.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-4">
+              No categories found.
+            </p>
+          ) : (
+            <div className="divide-y divide-border">
+              {filtered.map((cat) => (
+                <div
+                  key={cat.id}
+                  className="flex items-center justify-between min-h-12 py-2.5 gap-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-foreground truncate">
+                      {cat.name}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {cat.is_default ? "Default" : "Custom"} •{" "}
+                      <span className="tabular-nums">
+                        {cat.transaction_count}
+                      </span>{" "}
+                      transactions
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span className="text-sm font-mono tabular-nums font-medium text-foreground">
+                      {formatNPR(cat.total_amount)}
+                    </span>
+                    {!cat.is_default && (
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(cat)}
+                        aria-label={`Delete ${cat.name}`}
+                        className="flex items-center justify-center min-h-9 min-w-9 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="size-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Workbook Bucket Categories */}
+        {workbookCategories.length > 0 && (
+          <section className="space-y-3 pt-6 border-t border-border">
+            <h2 className="text-base font-bold text-foreground">
+              Workbook Bucket Categories ({workbookCategories.length})
+            </h2>
+            <div className="divide-y divide-border">
+              {workbookCategories.map((item) => (
+                <div
+                  key={`${item.bucket}-${item.category}`}
+                  className="flex items-center justify-between py-2.5 text-sm"
+                >
+                  <div>
+                    <span className="font-medium text-foreground">
+                      {item.category}
+                    </span>
+                    <span className="ml-2 text-xs text-muted-foreground">
+                      {item.bucket}
+                    </span>
+                  </div>
+                  <span className="font-mono tabular-nums font-medium text-foreground">
+                    {formatNPR(item.total)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+    </AppShell>
+  );
+}
