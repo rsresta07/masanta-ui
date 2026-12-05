@@ -32,3 +32,18 @@ export function formatDateRange(start: string, end: string): string {
   if (!start || !end) return "";
   return `${formatShortDate(start)} → ${formatShortDate(end)}`;
 }
+
+/** Days remaining in a Nepali month, worded for people. */
+export function formatDaysLeft(daysLeft: number, days: number): string {
+  if (daysLeft <= 0) return `${days}-day month · ended`;
+  if (daysLeft === 1) return `${days}-day month · last day`;
+  return `${days}-day month · ${daysLeft} days left`;
+}
+
+/** Parses a typed amount; empty or invalid input becomes NaN so callers can reject it. */
+export function parseAmount(raw: string): number {
+  const cleaned = raw.replace(/[,\s]/g, "");
+  if (cleaned === "") return NaN;
+  const value = Number(cleaned);
+  return Number.isFinite(value) ? value : NaN;
+}

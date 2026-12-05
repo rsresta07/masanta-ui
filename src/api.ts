@@ -1,6 +1,6 @@
 import axios from "axios";
 
-const API_BASE = "http://localhost:8080";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
 
 axios.defaults.withCredentials = true;
 
@@ -155,6 +155,16 @@ export interface IncomeItem {
   amount: number;
 }
 
+/** Readable message from a failed API call. */
+export function errorMessage(error: unknown, fallback = "Something went wrong."): string {
+  if (axios.isAxiosError(error)) {
+    const apiMessage = (error.response?.data as { error?: string } | undefined)?.error;
+    if (apiMessage) return apiMessage;
+    if (!error.response) return "Cannot reach the server. Check that the API is running.";
+  }
+  return fallback;
+}
+
 export interface BudgetMonth {
   id: string;
   name: string;
@@ -169,6 +179,14 @@ export interface BudgetMonth {
   incomes: IncomeItem[];
   expenses: CategoryExpense[];
   accounts: AccountBalance[];
+  /** Length of this Nepali month (29-32 days). */
+  days: number;
+  /** Days remaining including today; 0 once the month is over. */
+  days_left: number;
+  /** Today falls inside this month. */
+  is_current: boolean;
+  /** starting_balance + income - expenses; carried into the next month. */
+  closing_balance: number;
 }
 
 export interface BudgetWorkspaceResponse {
@@ -177,23 +195,99 @@ export interface BudgetWorkspaceResponse {
   prediction: BudgetPrediction;
 }
 
+/** The month that contains today (falls back to the newest month). */
+export function pickCurrentMonth(months: BudgetMonth[]): BudgetMonth | undefined {
+  return months.find((m) => m.is_current) ?? months[0];
+}
+
 export const getBudgetWorkspace = async (): Promise<BudgetWorkspaceResponse> => {
   const response = await axios.get(`${API_BASE}/budget/months`);
   return response.data;
 };
 
-export const createBudgetMonth = async (data: {
+export interface PaginatedResponse<T> {
+  items: T[];
+  total: number;
+  page: number;
+  limit: number;
+  has_more: boolean;
+}
+
+export const getBudgetHistory = async (params: {
+  page?: number;
+  limit?: number;
+  search?: string;
+  bucket?: string;
+}): Promise<PaginatedResponse<BudgetMonth>> => {
+  const response = await axios.get(`${API_BASE}/budget/history`, { params });
+  return response.data;
+};
+
+export interface WorkbookBucketCategory {
+  category: string;
+  bucket: string;
+  total: number;
+}
+
+export const getWorkbookBucketCategories = async (params: {
+  page?: number;
+  limit?: number;
+  search?: string;
+}): Promise<PaginatedResponse<WorkbookBucketCategory>> => {
+  const response = await axios.get(`${API_BASE}/budget/bucket-categories`, {
+    params,
+  });
+  return response.data;
+};
+
+export const getMonthExpenses = async (
+  monthId: string,
+  params: {
+    page?: number;
+    limit?: number;
+    search?: string;
+  },
+): Promise<PaginatedResponse<CategoryExpense>> => {
+  const response = await axios.get(
+    `${API_BASE}/budget/months/${monthId}/expenses`,
+    { params },
+  );
+  return response.data;
+};
+
+export interface CalendarMonth {
+  bs_year: number;
+  /** 1 = Baisakh ... 12 = Chaitra */
+  bs_month: number;
   name: string;
-  start_year: number;
-  start_month: number;
-  starting_balance: number;
-  total_net_income: number;
-  budget: number;
-  goal_fundamentals_pct?: number;
-  goal_fun_pct?: number;
-  goal_future_pct?: number;
-}) => {
-  const response = await axios.post(`${API_BASE}/budget/months`, data);
+  start_date: string;
+  end_date: string;
+  days: number;
+  exists: boolean;
+  is_current: boolean;
+}
+
+export const getBudgetCalendar = async (): Promise<CalendarMonth[]> => {
+  const response = await axios.get(`${API_BASE}/budget/calendar`);
+  return response.data.months;
+};
+
+/** Adds a Nepali month. Without arguments, creates the month after the latest one. */
+export const createBudgetMonth = async (data?: {
+  bs_year?: number;
+  bs_month?: number;
+  starting_balance?: number;
+  budget?: number;
+}): Promise<{ id: string; name: string; start_date: string; end_date: string }> => {
+  const response = await axios.post(`${API_BASE}/budget/months`, data ?? {});
+  return response.data;
+};
+
+/** Resets a month's starting balance to the previous month's closing balance. */
+export const syncCarryOver = async (
+  id: string,
+): Promise<{ starting_balance: number }> => {
+  const response = await axios.post(`${API_BASE}/budget/months/${id}/carry-over`);
   return response.data;
 };
 
