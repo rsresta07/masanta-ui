@@ -1,14 +1,16 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Tags, Plus, Trash2, Search } from "lucide-react";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Tags, Plus, Trash2 } from "lucide-react";
 import { AppShell } from "../../components/AppShell";
+import { SearchInput } from "../../components/SearchInput";
+import { Pagination } from "../../components/Pagination";
 import {
   createCategory,
   deleteCategory,
-  getBudgetWorkspace,
   getCategories,
+  getWorkbookBucketCategories,
   type CategoryItem,
 } from "../../api";
 import { formatNPR } from "../../lib/format";
@@ -17,6 +19,7 @@ export default function CategoriesPage() {
   const queryClient = useQueryClient();
   const [newName, setNewName] = useState("");
   const [search, setSearch] = useState("");
+  const [wbSearch, setWbSearch] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -26,9 +29,23 @@ export default function CategoriesPage() {
     retry: false,
   });
 
-  const { data: workspaceData } = useQuery({
-    queryKey: ["budget-workspace"],
-    queryFn: getBudgetWorkspace,
+  const {
+    data: wbPages,
+    isLoading: wbLoading,
+    fetchNextPage: fetchMoreWb,
+    hasNextPage: hasMoreWb,
+    isFetchingNextPage: isFetchingMoreWb,
+  } = useInfiniteQuery({
+    queryKey: ["workbook-bucket-categories", wbSearch],
+    queryFn: ({ pageParam = 1 }) =>
+      getWorkbookBucketCategories({
+        page: pageParam,
+        limit: 10,
+        search: wbSearch,
+      }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage) =>
+      lastPage.has_more ? lastPage.page + 1 : undefined,
     retry: false,
   });
 
@@ -38,27 +55,11 @@ export default function CategoriesPage() {
     return categories.filter((c) => c.name.toLowerCase().includes(q));
   }, [categories, search]);
 
-  const workbookCategories = useMemo(() => {
-    const map = new Map<string, { category: string; bucket: string; total: number }>();
-    (workspaceData?.months ?? []).forEach((m) => {
-      (m.expenses ?? []).forEach((exp) => {
-        const key = `${exp.bucket}::${exp.category}`;
-        const existing = map.get(key);
-        if (existing) {
-          existing.total += exp.amount;
-        } else {
-          map.set(key, {
-            category: exp.category,
-            bucket: exp.bucket,
-            total: exp.amount,
-          });
-        }
-      });
-    });
-    return Array.from(map.values()).sort((a, b) =>
-      a.bucket.localeCompare(b.bucket) || a.category.localeCompare(b.category),
-    );
-  }, [workspaceData]);
+  const workbookCategories = useMemo(
+    () => wbPages?.pages.flatMap((p) => p.items) ?? [],
+    [wbPages],
+  );
+  const workbookTotal = wbPages?.pages[0]?.total ?? 0;
 
   const totalTracked = useMemo(
     () => categories.reduce((s, c) => s + c.total_amount, 0),
@@ -156,16 +157,11 @@ export default function CategoriesPage() {
               </button>
             </form>
 
-            <div className="relative">
-              <Search className="size-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Filter categories..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full h-11 lg:h-9 pl-9 pr-3 rounded-md bg-background border border-input text-base lg:text-sm"
-              />
-            </div>
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder="Filter categories..."
+            />
           </div>
 
           {error && <p className="text-xs text-destructive">{error}</p>}
@@ -226,31 +222,62 @@ export default function CategoriesPage() {
         </section>
 
         {/* Workbook Bucket Categories */}
-        {workbookCategories.length > 0 && (
-          <section className="space-y-3 pt-6 border-t border-border">
-            <h2 className="text-base font-bold text-foreground">
-              Workbook Bucket Categories ({workbookCategories.length})
-            </h2>
-            <div className="divide-y divide-border">
-              {workbookCategories.map((item) => (
-                <div
-                  key={`${item.bucket}-${item.category}`}
-                  className="flex items-center justify-between py-2.5 text-sm"
-                >
-                  <div>
-                    <span className="font-medium text-foreground">
-                      {item.category}
-                    </span>
-                    <span className="ml-2 text-xs text-muted-foreground">
-                      {item.bucket}
-                    </span>
-                  </div>
-                  <span className="font-mono tabular-nums font-medium text-foreground">
-                    {formatNPR(item.total)}
-                  </span>
-                </div>
-              ))}
+        {(workbookTotal > 0 || wbSearch.trim() !== "" || wbLoading) && (
+          <section className="space-y-4 pt-6 border-t border-border">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <h2 className="text-base font-bold text-foreground">
+                Workbook Bucket Categories ({workbookTotal})
+              </h2>
+              <SearchInput
+                value={wbSearch}
+                onChange={setWbSearch}
+                placeholder="Search workbook category or bucket..."
+                className="sm:max-w-xs"
+              />
             </div>
+
+            {wbLoading ? (
+              <div className="space-y-2 py-2">
+                <div className="h-10 rounded-md bg-muted animate-pulse" />
+                <div className="h-10 rounded-md bg-muted animate-pulse" />
+              </div>
+            ) : workbookCategories.length === 0 ? (
+              <p className="text-sm text-muted-foreground py-4">
+                No workbook categories matching &quot;{wbSearch}&quot;.
+              </p>
+            ) : (
+              <>
+                <div className="divide-y divide-border">
+                  {workbookCategories.map((item) => (
+                    <div
+                      key={`${item.bucket}-${item.category}`}
+                      className="flex items-center justify-between py-2.5 text-sm"
+                    >
+                      <div>
+                        <span className="font-medium text-foreground">
+                          {item.category}
+                        </span>
+                        <span className="ml-2 text-xs text-muted-foreground">
+                          {item.bucket}
+                        </span>
+                      </div>
+                      <span className="font-mono tabular-nums font-medium text-foreground">
+                        {formatNPR(item.total)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <Pagination
+                  mode="infinite"
+                  hasMore={!!hasMoreWb}
+                  isFetchingNextPage={isFetchingMoreWb}
+                  onLoadMore={() => fetchMoreWb()}
+                  loadedCount={workbookCategories.length}
+                  totalCount={workbookTotal}
+                  itemLabel="categories"
+                />
+              </>
+            )}
           </section>
         )}
       </div>
