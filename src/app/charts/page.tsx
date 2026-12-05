@@ -13,9 +13,6 @@ import {
   Tooltip,
   ResponsiveContainer,
   Legend,
-  PieChart,
-  Pie,
-  Cell,
 } from "recharts";
 import { BarChart3, TrendingUp } from "lucide-react";
 import { AppShell } from "../../components/AppShell";
@@ -23,10 +20,9 @@ import { ExpenseChart } from "../../components/ExpenseChart";
 import {
   getBudgetWorkspace,
   pickCurrentMonth,
-  getTransactions,
+  getTransactionTotals,
   getXlsxPrediction,
   type BudgetMonth,
-  type Transaction,
 } from "../../api";
 import { formatNPR } from "../../lib/format";
 
@@ -114,9 +110,9 @@ export default function ChartsPage() {
     retry: false,
   });
 
-  const { data: transactions = [] } = useQuery<Transaction[]>({
-    queryKey: ["transactions"],
-    queryFn: getTransactions,
+  const { data: transactionTotals = [] } = useQuery({
+    queryKey: ["transactions", "totals"],
+    queryFn: getTransactionTotals,
     retry: false,
   });
 
@@ -288,17 +284,15 @@ export default function ChartsPage() {
     [activeMonth, pred],
   );
 
-  const txChartData = useMemo(() => {
-    const totals: Record<string, number> = {};
-    transactions.forEach((tx) => {
-      totals[tx.category_name] = (totals[tx.category_name] || 0) + tx.amount;
-    });
-    return Object.entries(totals).map(([name, value], i) => ({
-      name,
-      value,
-      color: CHART_COLORS[i % CHART_COLORS.length],
-    }));
-  }, [transactions]);
+  const txChartData = useMemo(
+    () =>
+      transactionTotals.map((t, i) => ({
+        name: t.category,
+        value: t.total,
+        color: CHART_COLORS[i % CHART_COLORS.length],
+      })),
+    [transactionTotals],
+  );
 
   const actions =
     months.length > 0 ? (
@@ -918,61 +912,19 @@ export default function ChartsPage() {
         </div>
 
         {/* Pair of Pie Charts */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
           <div className="rounded-lg bg-card text-card-foreground border border-border shadow-sm p-3.5 sm:p-5 overflow-hidden">
             <h2 className="text-base font-medium mb-4">
               Bucket Distribution {activeMonth ? `(${activeMonth.name})` : ""}
             </h2>
-            <div className="h-60 sm:h-72">
-              {bucketPieData.every((d) => d.value === 0) ? (
-                <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-                  No bucket expenses recorded for this month
-                </div>
-              ) : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={bucketPieData}
-                      dataKey="value"
-                      nameKey="name"
-                      cx="50%"
-                      cy="48%"
-                      innerRadius={56}
-                      outerRadius={84}
-                      paddingAngle={3}
-                      stroke="none"
-                    >
-                      {bucketPieData.map((_, i) => (
-                        <Cell
-                          key={i}
-                          fill={CHART_COLORS[i % CHART_COLORS.length]}
-                        />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: "var(--popover)",
-                        borderRadius: "var(--radius)",
-                        border: "1px solid var(--border)",
-                        color: "var(--popover-foreground)",
-                        fontSize: "12px",
-                      }}
-                      formatter={(v: unknown) => formatNPR(Number(v))}
-                    />
-                    <Legend wrapperStyle={{ fontSize: "12px" }} />
-                  </PieChart>
-                </ResponsiveContainer>
-              )}
-            </div>
+            <ExpenseChart data={bucketPieData} />
           </div>
 
           <div className="rounded-lg bg-card text-card-foreground border border-border shadow-sm p-3.5 sm:p-5 overflow-hidden">
             <h2 className="text-base font-medium mb-4">
               Transaction Spending Breakdown
             </h2>
-            <div className="h-60 sm:h-72">
-              <ExpenseChart data={txChartData} />
-            </div>
+            <ExpenseChart data={txChartData} />
           </div>
         </div>
       </div>

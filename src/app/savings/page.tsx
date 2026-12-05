@@ -1,18 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import { Target, Plus, Pencil, Trash2, X } from "lucide-react";
 import { AppShell } from "../../components/AppShell";
 import {
   deleteSavingsPlan,
-  getBudgetWorkspace,
-  getXlsxPrediction,
+  getSavingsPlans,
   upsertSavingsPlan,
   type SavingsPlanItem,
 } from "../../api";
+import { Pagination } from "../../components/Pagination";
 import { formatNPR } from "../../lib/format";
+import { useInfiniteList } from "../../lib/useInfiniteList";
 
 const SAVING_TYPES = [
   "Need",
@@ -26,21 +27,15 @@ const SAVING_TYPES = [
 export default function SavingsPage() {
   const queryClient = useQueryClient();
 
-  const { data: xlsxData, isLoading: xlsxLoading } = useQuery({
-    queryKey: ["xlsx-prediction"],
-    queryFn: getXlsxPrediction,
-    retry: false,
-  });
-
-  const { data: workspaceData } = useQuery({
-    queryKey: ["budget-workspace"],
-    queryFn: getBudgetWorkspace,
-    retry: false,
-  });
-
-  const plan = workspaceData
-    ? (workspaceData.plan ?? [])
-    : (xlsxData?.workbook?.plan ?? []);
+  const {
+    items: plan,
+    total: planTotal,
+    summary: planSummary,
+    isLoading: planLoading,
+    hasMore: planHasMore,
+    isFetchingMore: planFetchingMore,
+    fetchMore: fetchMorePlan,
+  } = useInfiniteList(["savings"], getSavingsPlans);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [goalName, setGoalName] = useState("");
@@ -52,8 +47,8 @@ export default function SavingsPage() {
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState("");
 
-  const totalSaved = plan.reduce((s, item) => s + item.collected_total, 0);
-  const totalTarget = plan.reduce((s, item) => s + item.target_amount, 0);
+  const totalSaved = planSummary?.total_saved ?? 0;
+  const totalTarget = planSummary?.total_target ?? 0;
   const overallPct =
     totalTarget > 0
       ? Math.min(100, Math.round((totalSaved / totalTarget) * 100))
@@ -100,6 +95,7 @@ export default function SavingsPage() {
         remarks: remarks.trim(),
       });
       await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["savings"] }),
         queryClient.invalidateQueries({ queryKey: ["budget-workspace"] }),
         queryClient.invalidateQueries({ queryKey: ["xlsx-prediction"] }),
       ]);
@@ -124,6 +120,7 @@ export default function SavingsPage() {
     try {
       await deleteSavingsPlan(name);
       await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["savings"] }),
         queryClient.invalidateQueries({ queryKey: ["budget-workspace"] }),
         queryClient.invalidateQueries({ queryKey: ["xlsx-prediction"] }),
       ]);
@@ -151,7 +148,7 @@ export default function SavingsPage() {
       subtitle="Saving types, targets, and current progress"
       actions={actions}
     >
-      {xlsxLoading && !workspaceData && plan.length === 0 ? (
+      {planLoading ? (
         <div className="space-y-4">
           <div className="h-16 rounded-md bg-muted animate-pulse" />
           <div className="h-64 rounded-md bg-muted animate-pulse" />
@@ -181,7 +178,7 @@ export default function SavingsPage() {
             <div>
               <p className="text-xs text-muted-foreground">Active Goals</p>
               <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-foreground mt-1">
-                {plan.length}
+                {planTotal}
               </p>
             </div>
           </section>
@@ -197,7 +194,7 @@ export default function SavingsPage() {
               <p className="text-xs text-destructive">{actionError}</p>
             )}
 
-            {plan.length === 0 ? (
+            {planTotal === 0 ? (
               <p className="text-sm text-muted-foreground">
                 No savings goals yet. Click &quot;Add Savings Goal&quot; above to
                 create one.
@@ -264,6 +261,15 @@ export default function SavingsPage() {
                 })}
               </div>
             )}
+            <Pagination
+              mode="infinite"
+              hasMore={planHasMore}
+              isFetchingNextPage={planFetchingMore}
+              onLoadMore={fetchMorePlan}
+              loadedCount={plan.length}
+              totalCount={planTotal}
+              itemLabel="goals"
+            />
           </section>
         </div>
       )}

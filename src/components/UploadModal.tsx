@@ -5,22 +5,79 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useDropzone } from "react-dropzone";
 import { X, UploadCloud, FileText } from "lucide-react";
 import { twMerge } from "tailwind-merge";
+import {
+  errorMessage,
+  previewStatement,
+  type ImportMapping,
+  type ImportPreview,
+  type ImportResult,
+} from "../api";
 
 interface UploadModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onUpload: (file: File) => Promise<void> | void;
+  onUpload: (
+    file: File,
+    mapping?: ImportMapping,
+  ) => Promise<ImportResult | void> | ImportResult | void;
 }
+
+const selectClass =
+  "w-full h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm";
 
 export function UploadModal({ isOpen, onClose, onUpload }: UploadModalProps) {
   const [isUploading, setIsUploading] = useState(false);
+  const [error, setError] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [mapping, setMapping] = useState<ImportMapping | null>(null);
+  const [result, setResult] = useState<ImportResult | null>(null);
+
+  const reset = () => {
+    setFile(null);
+    setPreview(null);
+    setMapping(null);
+    setResult(null);
+    setError("");
+  };
+  const close = () => {
+    reset();
+    onClose();
+  };
+
+  const run = async (f: File, m?: ImportMapping) => {
+    setIsUploading(true);
+    setError("");
+    try {
+      const res = await onUpload(f, m);
+      if (res) {
+        setResult(res);
+      } else {
+        close();
+      }
+    } catch (e) {
+      setError(errorMessage(e, "Could not import the file."));
+    } finally {
+      setIsUploading(false);
+    }
+  };
 
   const onDrop = async (acceptedFiles: File[]) => {
     if (acceptedFiles.length === 0) return;
+    const f = acceptedFiles[0];
+    setError("");
+    if (!f.name.toLowerCase().endsWith(".csv")) {
+      await run(f);
+      return;
+    }
     setIsUploading(true);
     try {
-      await onUpload(acceptedFiles[0]);
-      onClose();
+      const p = await previewStatement(f);
+      setFile(f);
+      setPreview(p);
+      setMapping(p.mapping);
+    } catch (e) {
+      setError(errorMessage(e, "Could not read the file."));
     } finally {
       setIsUploading(false);
     }
@@ -37,6 +94,34 @@ export function UploadModal({ isOpen, onClose, onUpload }: UploadModalProps) {
     maxFiles: 1,
   });
 
+  const columns = preview?.headers ?? [];
+  const mappingInvalid =
+    !mapping || mapping.desc_col === mapping.amount_col;
+
+  const colSelect = (
+    label: string,
+    key: "date_col" | "desc_col" | "amount_col",
+    optional = false,
+  ) => (
+    <label className="flex flex-col gap-1">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <select
+        value={mapping?.[key] ?? -1}
+        onChange={(e) =>
+          setMapping((m) => (m ? { ...m, [key]: Number(e.target.value) } : m))
+        }
+        className={selectClass}
+      >
+        {optional && <option value={-1}>None (use today)</option>}
+        {columns.map((h, i) => (
+          <option key={i} value={i}>
+            {h || `Column ${i + 1}`}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+
   return (
     <AnimatePresence>
       {isOpen && (
@@ -46,7 +131,7 @@ export function UploadModal({ isOpen, onClose, onUpload }: UploadModalProps) {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
-            onClick={onClose}
+            onClick={close}
             className="absolute inset-0 bg-black/30 backdrop-blur-xs"
           />
 
@@ -65,12 +150,12 @@ export function UploadModal({ isOpen, onClose, onUpload }: UploadModalProps) {
                   Import CSV or XLSX
                 </h2>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Drop a bank CSV statement or an Excel (.xlsx) workbook.
+                  Drop a bank CSV statement or an Excel (.xlsx) workbook. Rows already imported are skipped.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={close}
                 aria-label="Close"
                 className="flex items-center justify-center min-h-9 min-w-9 rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors cursor-pointer"
               >
@@ -78,6 +163,112 @@ export function UploadModal({ isOpen, onClose, onUpload }: UploadModalProps) {
               </button>
             </div>
 
+            {error && (
+              <p role="alert" className="mb-4 text-sm text-destructive">
+                {error}
+              </p>
+            )}
+
+            {result ? (
+              <div className="space-y-4">
+                <p className="text-sm text-foreground">
+                  <span className="font-mono tabular-nums font-bold">
+                    {result.imported_count}
+                  </span>{" "}
+                  imported
+                  {result.duplicate_count > 0 && (
+                    <>
+                      ,{" "}
+                      <span className="font-mono tabular-nums font-bold">
+                        {result.duplicate_count}
+                      </span>{" "}
+                      already there (skipped)
+                    </>
+                  )}
+                  {result.invalid_count > 0 && (
+                    <>
+                      ,{" "}
+                      <span className="font-mono tabular-nums font-bold">
+                        {result.invalid_count}
+                      </span>{" "}
+                      unreadable (skipped)
+                    </>
+                  )}
+                  .
+                </p>
+                <button
+                  type="button"
+                  onClick={close}
+                  className="h-11 lg:h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer"
+                >
+                  Done
+                </button>
+              </div>
+            ) : preview && mapping && file ? (
+              <div className="space-y-5">
+                <p className="text-xs text-muted-foreground">
+                  {file.name} · {preview.total_rows} rows. Tell us which column
+                  is which. We remember nothing, so check each time.
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {colSelect("Date", "date_col", true)}
+                  {colSelect("Description", "desc_col")}
+                  {colSelect("Amount", "amount_col")}
+                </div>
+                <label className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={mapping.has_header}
+                    onChange={(e) =>
+                      setMapping({ ...mapping, has_header: e.target.checked })
+                    }
+                    className="size-4 accent-primary"
+                  />
+                  First row is a header
+                </label>
+                <div className="divide-y divide-border text-xs">
+                  {preview.rows.slice(0, 3).map((r, i) => (
+                    <p key={i} className="py-1.5 truncate text-muted-foreground">
+                      <span className="text-foreground">
+                        {r[mapping.desc_col] ?? ""}
+                      </span>
+                      {" · "}
+                      <span className="font-mono tabular-nums">
+                        {r[mapping.amount_col] ?? ""}
+                      </span>
+                      {mapping.date_col >= 0 && (
+                        <span className="font-mono tabular-nums">
+                          {" · "}
+                          {r[mapping.date_col] ?? ""}
+                        </span>
+                      )}
+                    </p>
+                  ))}
+                </div>
+                {mappingInvalid && (
+                  <p className="text-xs text-destructive">
+                    Description and amount must be different columns.
+                  </p>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={mappingInvalid || isUploading}
+                    onClick={() => run(file, mapping)}
+                    className="h-11 lg:h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+                  >
+                    {isUploading ? "Importing..." : "Import"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={reset}
+                    className="h-11 lg:h-9 px-4 rounded-md text-sm font-medium text-muted-foreground hover:bg-accent transition cursor-pointer"
+                  >
+                    Choose another file
+                  </button>
+                </div>
+              </div>
+            ) : (
             <div
               {...getRootProps()}
               className={twMerge(
@@ -112,6 +303,7 @@ export function UploadModal({ isOpen, onClose, onUpload }: UploadModalProps) {
                 </div>
               )}
             </div>
+            )}
           </motion.div>
         </div>
       )}

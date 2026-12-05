@@ -1,21 +1,22 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Plus, UploadCloud, Trash2, Search } from "lucide-react";
 import { AppShell } from "../../components/AppShell";
 import { TransactionModal } from "../../components/TransactionModal";
+import { Pagination } from "../../components/Pagination";
 import { UploadModal } from "../../components/UploadModal";
 import {
-  addSingleTransaction,
   deleteTransaction,
   getTransactions,
   importWorkbookToDB,
   importXlsxFile,
   uploadStatement,
-  type Transaction,
+  type ImportMapping,
 } from "../../api";
 import { formatNPR } from "../../lib/format";
+import { useDebounced, useInfiniteList } from "../../lib/useInfiniteList";
 
 export default function TransactionsPage() {
   const queryClient = useQueryClient();
@@ -24,64 +25,34 @@ export default function TransactionsPage() {
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("ALL");
 
+  const debouncedSearch = useDebounced(search.trim());
   const {
-    data: transactions = [],
+    items: transactions,
+    total,
+    summary,
     isLoading,
+    hasMore,
+    isFetchingMore,
+    fetchMore,
     refetch,
-  } = useQuery<Transaction[]>({
-    queryKey: ["transactions"],
-    queryFn: getTransactions,
-    retry: false,
-  });
+  } = useInfiniteList(
+    ["transactions", debouncedSearch, selectedCategory],
+    (p) =>
+      getTransactions({
+        ...p,
+        search: debouncedSearch,
+        category: selectedCategory === "ALL" ? undefined : selectedCategory,
+      }),
+  );
 
-  const categories = useMemo(() => {
-    const set = new Set<string>();
-    transactions.forEach((tx) => set.add(tx.category_name));
-    return ["ALL", ...Array.from(set).sort()];
-  }, [transactions]);
+  const categories = useMemo(
+    () => ["ALL", ...(summary?.categories ?? [])],
+    [summary],
+  );
+  const totalExpenses = summary?.total_amount ?? 0;
+  const topCategory = summary?.top_category ?? "None";
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return transactions.filter((tx) => {
-      const matchesCat =
-        selectedCategory === "ALL" || tx.category_name === selectedCategory;
-      const matchesQuery =
-        !q ||
-        tx.description.toLowerCase().includes(q) ||
-        tx.category_name.toLowerCase().includes(q);
-      return matchesCat && matchesQuery;
-    });
-  }, [transactions, search, selectedCategory]);
-
-  const { totalExpenses, topCategory } = useMemo(() => {
-    let total = 0;
-    const categoryTotals: Record<string, number> = {};
-
-    filtered.forEach((tx) => {
-      total += tx.amount;
-      categoryTotals[tx.category_name] =
-        (categoryTotals[tx.category_name] || 0) + tx.amount;
-    });
-
-    const entries = Object.entries(categoryTotals);
-    const top =
-      entries.length > 0
-        ? entries.reduce((prev, cur) => (cur[1] > prev[1] ? cur : prev))[0]
-        : "None";
-
-    return { totalExpenses: total, topCategory: top };
-  }, [filtered]);
-
-  const handleManualSubmit = async (data: {
-    description: string;
-    amount: number;
-    date: string;
-  }) => {
-    await addSingleTransaction(data);
-    await refetch();
-  };
-
-  const handleFileUpload = async (file: File) => {
+  const handleFileUpload = async (file: File, mapping?: ImportMapping) => {
     if (file.name.toLowerCase().endsWith(".xlsx")) {
       await Promise.all([importXlsxFile(file), importWorkbookToDB(file)]);
       await Promise.all([
@@ -89,7 +60,9 @@ export default function TransactionsPage() {
         queryClient.invalidateQueries({ queryKey: ["budget-workspace"] }),
       ]);
     } else {
-      await uploadStatement(file);
+      const res = await uploadStatement(file, mapping);
+      await refetch();
+      return res;
     }
     await refetch();
   };
@@ -150,7 +123,7 @@ export default function TransactionsPage() {
           <div>
             <p className="text-xs text-muted-foreground">Transactions</p>
             <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-foreground mt-1">
-              {filtered.length}
+              {total}
             </p>
           </div>
         </section>
@@ -186,16 +159,16 @@ export default function TransactionsPage() {
         ) : (
           <section className="space-y-3">
             <h2 className="text-base font-bold text-foreground">
-              Entries ({filtered.length})
+              Entries ({total})
             </h2>
 
-            {filtered.length === 0 ? (
+            {transactions.length === 0 ? (
               <p className="text-sm text-muted-foreground py-6">
                 No matching transactions found.
               </p>
             ) : (
               <div className="divide-y divide-border">
-                {filtered.map((tx) => (
+                {transactions.map((tx) => (
                   <div
                     key={tx.id}
                     className="flex items-center justify-between min-h-14 py-3 gap-3"
@@ -226,6 +199,15 @@ export default function TransactionsPage() {
                 ))}
               </div>
             )}
+            <Pagination
+              mode="infinite"
+              hasMore={hasMore}
+              isFetchingNextPage={isFetchingMore}
+              onLoadMore={fetchMore}
+              loadedCount={transactions.length}
+              totalCount={total}
+              itemLabel="transactions"
+            />
           </section>
         )}
       </div>
@@ -238,7 +220,6 @@ export default function TransactionsPage() {
       <TransactionModal
         isOpen={isManualOpen}
         onClose={() => setIsManualOpen(false)}
-        onSubmit={handleManualSubmit}
       />
     </AppShell>
   );

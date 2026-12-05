@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Tags, Plus, Trash2 } from "lucide-react";
 import { AppShell } from "../../components/AppShell";
 import { SearchInput } from "../../components/SearchInput";
@@ -14,6 +14,7 @@ import {
   type CategoryItem,
 } from "../../api";
 import { formatNPR } from "../../lib/format";
+import { useDebounced, useInfiniteList } from "../../lib/useInfiniteList";
 
 export default function CategoriesPage() {
   const queryClient = useQueryClient();
@@ -23,11 +24,18 @@ export default function CategoriesPage() {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const { data: categories = [], isLoading } = useQuery<CategoryItem[]>({
-    queryKey: ["categories"],
-    queryFn: getCategories,
-    retry: false,
-  });
+  const debouncedSearch = useDebounced(search.trim());
+  const {
+    items: filtered,
+    total: matchingCount,
+    summary,
+    isLoading,
+    hasMore,
+    isFetchingMore,
+    fetchMore,
+  } = useInfiniteList(["categories", debouncedSearch], (p) =>
+    getCategories({ ...p, search: debouncedSearch }),
+  );
 
   const {
     data: wbPages,
@@ -49,24 +57,15 @@ export default function CategoriesPage() {
     retry: false,
   });
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return categories;
-    return categories.filter((c) => c.name.toLowerCase().includes(q));
-  }, [categories, search]);
-
   const workbookCategories = useMemo(
     () => wbPages?.pages.flatMap((p) => p.items) ?? [],
     [wbPages],
   );
   const workbookTotal = wbPages?.pages[0]?.total ?? 0;
 
-  const totalTracked = useMemo(
-    () => categories.reduce((s, c) => s + c.total_amount, 0),
-    [categories],
-  );
-  const defaultCount = categories.filter((c) => c.is_default).length;
-  const customCount = categories.length - defaultCount;
+  const totalTracked = summary?.total_tracked ?? 0;
+  const defaultCount = summary?.default_count ?? 0;
+  const customCount = summary?.custom_count ?? 0;
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,7 +111,7 @@ export default function CategoriesPage() {
           <div>
             <p className="text-xs text-muted-foreground">Total Categories</p>
             <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-foreground mt-1">
-              {categories.length}
+              {defaultCount + customCount}
             </p>
           </div>
           <div>
@@ -171,7 +170,7 @@ export default function CategoriesPage() {
         <section className="space-y-3">
           <h2 className="text-base font-bold text-foreground flex items-center gap-2">
             <Tags className="size-4 text-primary" />
-            <span>Transaction Categories ({filtered.length})</span>
+            <span>Transaction Categories ({matchingCount})</span>
           </h2>
 
           {isLoading ? (
@@ -219,6 +218,15 @@ export default function CategoriesPage() {
               ))}
             </div>
           )}
+          <Pagination
+            mode="infinite"
+            hasMore={hasMore}
+            isFetchingNextPage={isFetchingMore}
+            onLoadMore={fetchMore}
+            loadedCount={filtered.length}
+            totalCount={matchingCount}
+            itemLabel="categories"
+          />
         </section>
 
         {/* Workbook Bucket Categories */}

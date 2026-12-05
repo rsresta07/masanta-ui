@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Plus,
@@ -11,22 +11,21 @@ import {
 } from "lucide-react";
 import { AppShell } from "../components/AppShell";
 import { TransactionModal } from "../components/TransactionModal";
+import { UploadModal } from "../components/UploadModal";
 import {
-  addSingleTransaction,
-  errorMessage,
   getBudgetWorkspace,
   getXlsxPrediction,
   importWorkbookToDB,
   pickCurrentMonth,
   uploadStatement,
+  type ImportMapping,
 } from "../api";
 import { formatNPR } from "../lib/format";
 
 export default function PredictionPage() {
   const queryClient = useQueryClient();
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const [isAddOpen, setIsAddOpen] = useState(false);
-  const [importing, setImporting] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [showAllCategories, setShowAllCategories] = useState(false);
 
@@ -61,61 +60,33 @@ export default function PredictionPage() {
     ? `${activeGoals.goal_fundamentals_pct} / ${activeGoals.goal_fun_pct} / ${activeGoals.goal_future_pct}`
     : "40 / 40 / 20";
 
-  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setImporting(true);
+  const handleUpload = async (file: File, mapping?: ImportMapping) => {
     setStatusMessage(null);
-    try {
-      if (file.name.toLowerCase().endsWith(".csv")) {
-        await uploadStatement(file);
-        setStatusMessage(`Imported CSV statement "${file.name}".`);
-        await queryClient.invalidateQueries({ queryKey: ["transactions"] });
-      } else {
-        const res = await importWorkbookToDB(file);
-        setStatusMessage(
-          `Imported ${res.months_imported ?? 0} months and ${res.plans_imported ?? 0} savings goals.`,
-        );
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: ["xlsx-prediction"] }),
-          queryClient.invalidateQueries({ queryKey: ["budget-workspace"] }),
-          queryClient.invalidateQueries({ queryKey: ["transactions"] }),
-        ]);
-      }
-    } catch (e) {
-      setStatusMessage(errorMessage(e, "Could not import file."));
-    } finally {
-      setImporting(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+    if (file.name.toLowerCase().endsWith(".csv")) {
+      const res = await uploadStatement(file, mapping);
+      await queryClient.invalidateQueries({ queryKey: ["transactions"] });
+      return res;
     }
-  };
-
-  const handleAddTransaction = async (data: {
-    description: string;
-    amount: number;
-    date: string;
-  }) => {
-    await addSingleTransaction(data);
-    await queryClient.invalidateQueries({ queryKey: ["transactions"] });
+    const res = await importWorkbookToDB(file);
+    setStatusMessage(
+      `Imported ${res.months_imported ?? 0} months and ${res.plans_imported ?? 0} savings goals.`,
+    );
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["xlsx-prediction"] }),
+      queryClient.invalidateQueries({ queryKey: ["budget-workspace"] }),
+      queryClient.invalidateQueries({ queryKey: ["transactions"] }),
+    ]);
   };
 
   const actions = (
     <>
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".csv,.xlsx"
-        className="hidden"
-        onChange={handleImportFile}
-      />
       <button
         type="button"
-        onClick={() => fileInputRef.current?.click()}
-        disabled={importing}
+        onClick={() => setIsImportOpen(true)}
         className="flex items-center gap-2 h-11 lg:h-9 px-3.5 rounded-md bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
       >
         <FileSpreadsheet className="size-4" />
-        <span>{importing ? "Importing..." : "Import CSV / XLSX"}</span>
+        <span>Import CSV / XLSX</span>
       </button>
       <button
         type="button"
@@ -371,7 +342,11 @@ export default function PredictionPage() {
       <TransactionModal
         isOpen={isAddOpen}
         onClose={() => setIsAddOpen(false)}
-        onSubmit={handleAddTransaction}
+      />
+      <UploadModal
+        isOpen={isImportOpen}
+        onClose={() => setIsImportOpen(false)}
+        onUpload={handleUpload}
       />
     </AppShell>
   );

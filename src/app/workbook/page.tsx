@@ -17,8 +17,10 @@ import { SearchInput } from "../../components/SearchInput";
 import {
   createBudgetMonth,
   errorMessage,
+  getAllAllowances,
   getBudgetCalendar,
   getBudgetWorkspace,
+  getInsights,
   pickCurrentMonth,
   syncCarryOver,
   updateBudgetMonth,
@@ -26,6 +28,7 @@ import {
   type CategoryExpense,
   type IncomeItem,
 } from "../../api";
+import { allowanceAlerts, bucketAlerts, insightAlerts } from "../../lib/alerts";
 import {
   formatDateRange,
   formatDaysLeft,
@@ -159,6 +162,55 @@ export default function WorkbookPage() {
     );
   }, [expenses, search]);
 
+  const bucketStats = useMemo(() => {
+    if (!activeMonth) return [];
+    return BUCKETS.map((bucket) => {
+      const goalPct =
+        bucket === "Fundamentals"
+          ? activeMonth.goal_fundamentals_pct
+          : bucket === "Fun Bucket"
+            ? activeMonth.goal_fun_pct
+            : activeMonth.goal_future_pct;
+      const target = (activeMonth.budget * goalPct) / 100;
+      const spent = expenses
+        .filter((e) => e.bucket === bucket)
+        .reduce((s, e) => s + e.amount, 0);
+      return { bucket, target, spent, ratio: target > 0 ? spent / target : 0 };
+    });
+  }, [activeMonth, expenses]);
+
+  // What you can spend each remaining day without touching the savings still owed to "Future You".
+  const savingsStillOwed = Math.max(
+    0,
+    (bucketStats.find((b) => b.bucket === "Future You")?.target ?? 0) -
+      (bucketStats.find((b) => b.bucket === "Future You")?.spent ?? 0),
+  );
+  const spendable = left - savingsStillOwed;
+  const safePerDay =
+    activeMonth?.is_current && activeMonth.days_left > 0
+      ? spendable / activeMonth.days_left
+      : null;
+
+  // Warnings: 80% / 100% of a bucket target or a category limit, plus unusual spending.
+  const { data: insights } = useQuery({
+    queryKey: ["insights"],
+    queryFn: getInsights,
+    retry: false,
+  });
+  const { data: allowances } = useQuery({
+    queryKey: ["allowances", "all"],
+    queryFn: getAllAllowances,
+    retry: false,
+  });
+  const alerts = useMemo(() => {
+    if (!activeMonth?.is_current) return [];
+    return [
+      ...bucketAlerts(bucketStats, activeMonth.days, activeMonth.days_left, activeMonth.id),
+      ...allowanceAlerts(allowances ?? [], activeMonth.id),
+      ...insightAlerts(insights),
+    ];
+  }, [activeMonth, bucketStats, allowances, insights]);
+
   const carryMismatch =
     activeMonth && previousMonth
       ? Math.abs(activeMonth.starting_balance - previousMonth.closing_balance) >=
@@ -174,6 +226,8 @@ export default function WorkbookPage() {
     Promise.all([
       queryClient.invalidateQueries({ queryKey: ["budget-workspace"] }),
       queryClient.invalidateQueries({ queryKey: ["xlsx-prediction"] }),
+      queryClient.invalidateQueries({ queryKey: ["insights"] }),
+      queryClient.invalidateQueries({ queryKey: ["allowances"] }),
     ]);
 
   const save = async (patch: {
@@ -500,6 +554,47 @@ export default function WorkbookPage() {
               </div>
             </div>
 
+            {safePerDay !== null && activeMonth && (
+              <p
+                className={`text-sm ${safePerDay >= 0 ? "text-foreground" : "text-destructive"}`}
+              >
+                {safePerDay >= 0 ? (
+                  <>
+                    You can safely spend{" "}
+                    <span className="font-mono tabular-nums font-bold">
+                      {formatNPR(safePerDay)}
+                    </span>{" "}
+                    a day for the next {activeMonth.days_left}{" "}
+                    {activeMonth.days_left === 1 ? "day" : "days"}.
+                  </>
+                ) : (
+                  <>
+                    You are{" "}
+                    <span className="font-mono tabular-nums font-bold">
+                      {formatNPR(-spendable)}
+                    </span>{" "}
+                    over what is available this month.
+                  </>
+                )}
+                {savingsStillOwed > 0 && (
+                  <span className="text-muted-foreground">
+                    {" "}
+                    (<span className="amt">{formatNPR(savingsStillOwed)}</span> is kept back for Future You.)
+                  </span>
+                )}
+              </p>
+            )}
+
+            {alerts.map((a) => (
+              <p
+                key={a.key}
+                role="status"
+                className={`text-sm font-medium ${a.level === "over" ? "text-destructive" : "text-foreground"}`}
+              >
+                {a.text}
+              </p>
+            ))}
+
             {carryMismatch && previousMonth && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
                 <p className="text-muted-foreground">
@@ -519,7 +614,7 @@ export default function WorkbookPage() {
                   disabled={saving}
                   className="h-9 px-3 rounded-md bg-secondary text-secondary-foreground text-xs font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
                 >
-                  Use {formatNPR(previousMonth.closing_balance)}
+                  Use <span className="amt">{formatNPR(previousMonth.closing_balance)}</span>
                 </button>
               </div>
             )}

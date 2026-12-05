@@ -1,18 +1,22 @@
 "use client";
 
-import { useState, useMemo, useRef } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, Plus, TrendingDown, TrendingUp } from "lucide-react";
+import { ArrowLeftRight, Info, Plus, TrendingDown, TrendingUp } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { clsx } from "clsx";
 import {
+  addTagEntry,
   errorMessage,
   getBudgetWorkspace,
   pickCurrentMonth,
   updateBudgetMonth,
   type BudgetMonth,
 } from "../api";
-import { formatNPR } from "../lib/format";
+import { convert, formatMoney, normaliseCurrency } from "../lib/currency";
+import { parseQuickAdd } from "../lib/quickadd";
+
+const TOOLTIP_DELAY_MS = 250;
 
 type ActionTab = "expense" | "transfer" | "income";
 
@@ -37,6 +41,21 @@ export function QuickActionFab() {
     () => activeMonth?.accounts ?? [],
     [activeMonth],
   );
+  const rates = useMemo(() => data?.rates ?? { NPR: 1 }, [data]);
+
+  /**
+   * Moves an account balance by an amount given in NPR (expenses and income are
+   * always NPR). Returns null when the account is in a currency with no rate.
+   */
+  const shiftAccount = (name: string, nprDelta: number) => {
+    const target = accounts.find((a) => a.account === name);
+    if (!target) return accounts;
+    const delta = convert(nprDelta, "NPR", target.currency, rates);
+    if (delta === null) return null;
+    return accounts.map((a) =>
+      a.account === name ? { ...a, amount: Math.round((a.amount + delta) * 100) / 100 } : a,
+    );
+  };
 
   // Expense state
   const [expCategory, setExpCategory] = useState("");
@@ -128,7 +147,153 @@ export function QuickActionFab() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["budget-workspace"] }),
       queryClient.invalidateQueries({ queryKey: ["xlsx-prediction"] }),
+      queryClient.invalidateQueries({ queryKey: ["insights"] }),
+      queryClient.invalidateQueries({ queryKey: ["allowances"] }),
     ]);
+  };
+
+  // One-line entry: "coffee 150 #fun esewa" or "+salary 30000 cash".
+  const [quickLine, setQuickLine] = useState("");
+  const [showSyntax, setShowSyntax] = useState(false);
+  const syntaxTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Tooltips open after TOOLTIP_DELAY_MS so brushing past the icon stays quiet.
+  const openSyntax = (immediate = false) => {
+    if (syntaxTimer.current) clearTimeout(syntaxTimer.current);
+    if (immediate) setShowSyntax(true);
+    else syntaxTimer.current = setTimeout(() => setShowSyntax(true), TOOLTIP_DELAY_MS);
+  };
+  const closeSyntax = () => {
+    if (syntaxTimer.current) clearTimeout(syntaxTimer.current);
+    setShowSyntax(false);
+  };
+  useEffect(() => () => { if (syntaxTimer.current) clearTimeout(syntaxTimer.current); }, []);
+  const [saveTemplate, setSaveTemplate] = useState(false);
+  // Saved lines you tap to add again ("bus 20", "tea 30 #fun cash"). Kept on this device.
+  const [templates, setTemplates] = useState<string[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const raw = JSON.parse(localStorage.getItem("quick-templates") ?? "[]");
+      return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  });
+  const storeTemplates = (next: string[]) => {
+    setTemplates(next);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("quick-templates", JSON.stringify(next));
+    }
+  };
+  const handleQuickLine = async (e: React.FormEvent, override?: string) => {
+    e.preventDefault();
+    const line = override ?? quickLine;
+    if (!activeMonth) {
+      setError("Your current month is still loading. Try again in a moment.");
+      return;
+    }
+    const parsed = parseQuickAdd(
+      line,
+      accounts.map((a) => a.account),
+    );
+    if (!parsed) {
+      setError('Type a name and an amount, e.g. "coffee 150 #fun esewa".');
+      return;
+    }
+    if (parsed.error) {
+      setError(parsed.error);
+      return;
+    }
+    const known = knownCategories.get(parsed.category.toLowerCase());
+    const bucket = parsed.bucket ?? known?.bucket ?? "Fundamentals";
+    const category = known?.name ?? parsed.category;
+    const delta = parsed.income ? parsed.amount : -parsed.amount;
+    const nextAccounts = parsed.account ? shiftAccount(parsed.account, delta) : accounts;
+    if (!nextAccounts) {
+      setError("There is no exchange rate for that account's currency yet. Refresh rates in Settings.");
+      return;
+    }
+
+    let nextIncomes = activeMonth.incomes ?? [];
+    let nextExpenses = activeMonth.expenses ?? [];
+    if (parsed.income) {
+      const i = nextIncomes.findIndex(
+        (x) => x.source.toLowerCase() === category.toLowerCase(),
+      );
+      nextIncomes =
+        i >= 0
+          ? nextIncomes.map((x, n) =>
+              n === i ? { ...x, amount: x.amount + parsed.amount } : x,
+            )
+          : [...nextIncomes, { source: category, amount: parsed.amount }];
+    } else {
+      // One receipt can cover several categories; a plain line is a single part.
+      const parts = parsed.splits?.length
+        ? parsed.splits.map((p) => {
+            const k = knownCategories.get(p.category.toLowerCase());
+            return {
+              category: k?.name ?? p.category,
+              bucket: p.bucket ?? k?.bucket ?? bucket,
+              amount: p.amount,
+            };
+          })
+        : [{ category, bucket, amount: parsed.amount }];
+      for (const part of parts) {
+        const i = nextExpenses.findIndex(
+          (x) =>
+            x.category.toLowerCase() === part.category.toLowerCase() &&
+            x.bucket === part.bucket,
+        );
+        nextExpenses =
+          i >= 0
+            ? nextExpenses.map((x, n) =>
+                n === i ? { ...x, amount: x.amount + part.amount } : x,
+              )
+            : [...nextExpenses, part];
+      }
+    }
+
+    setSaving(true);
+    setError("");
+    try {
+      await updateBudgetMonth(activeMonth.id, {
+        starting_balance: activeMonth.starting_balance,
+        total_net_income: parsed.income
+          ? nextIncomes.reduce((sum, x) => sum + x.amount, 0)
+          : activeMonth.total_net_income,
+        budget: activeMonth.budget,
+        goal_fundamentals_pct: activeMonth.goal_fundamentals_pct,
+        goal_fun_pct: activeMonth.goal_fun_pct,
+        goal_future_pct: activeMonth.goal_future_pct,
+        incomes: nextIncomes,
+        expenses: nextExpenses,
+        accounts: nextAccounts,
+      });
+      if (parsed.tag && !parsed.income) {
+        // The month is already saved; a failed tag must not look like a failed expense.
+        try {
+          await addTagEntry({
+            tag: parsed.tag,
+            amount: parsed.amount,
+            category: parsed.splits ? parsed.category : category,
+          });
+          await queryClient.invalidateQueries({ queryKey: ["tags"] });
+        } catch {
+          /* the tag is optional */
+        }
+      }
+      await invalidateAll();
+      const trimmed = line.trim();
+      if (saveTemplate && trimmed && !templates.includes(trimmed)) {
+        storeTemplates([...templates, trimmed].slice(-8));
+      }
+      setQuickLine("");
+      setSaveTemplate(false);
+      setIsOpen(false);
+    } catch (err) {
+      setError(errorMessage(err, "Could not save."));
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -163,11 +328,11 @@ export function QuickActionFab() {
               { category: cat, bucket: expBucket, amount: amt },
             ];
 
-      const nextAccounts = expAccount
-        ? accounts.map((a) =>
-            a.account === expAccount ? { ...a, amount: a.amount - amt } : a,
-          )
-        : accounts;
+      const nextAccounts = expAccount ? shiftAccount(expAccount, -amt) : accounts;
+      if (!nextAccounts) {
+        setError("There is no exchange rate for that account's currency yet. Refresh rates in Settings.");
+        return;
+      }
 
       setSaving(true);
       try {
@@ -208,9 +373,17 @@ export function QuickActionFab() {
         return;
       }
 
+      // The amount is in the sending account's currency; the receiver gets it converted.
+      const sender = accounts.find((a) => a.account === effectiveFrom);
+      const receiver = accounts.find((a) => a.account === effectiveTo);
+      const received = convert(amt, sender?.currency, receiver?.currency, rates);
+      if (received === null) {
+        setError("There is no exchange rate for one of these currencies yet. Refresh rates in Settings.");
+        return;
+      }
       const nextAccounts = accounts.map((a) => {
-        if (a.account === effectiveFrom) return { ...a, amount: a.amount - amt };
-        if (a.account === effectiveTo) return { ...a, amount: a.amount + amt };
+        if (a.account === effectiveFrom) return { ...a, amount: Math.round((a.amount - amt) * 100) / 100 };
+        if (a.account === effectiveTo) return { ...a, amount: Math.round((a.amount + received) * 100) / 100 };
         return a;
       });
 
@@ -258,11 +431,11 @@ export function QuickActionFab() {
         : [...currentIncomes, { source: src, amount: amt }];
 
     const nextTotalNetIncome = nextIncomes.reduce((s, i) => s + i.amount, 0);
-    const nextAccounts = incAccount
-      ? accounts.map((a) =>
-          a.account === incAccount ? { ...a, amount: a.amount + amt } : a,
-        )
-      : accounts;
+    const nextAccounts = incAccount ? shiftAccount(incAccount, amt) : accounts;
+    if (!nextAccounts) {
+      setError("There is no exchange rate for that account's currency yet. Refresh rates in Settings.");
+      return;
+    }
 
     setSaving(true);
     try {
@@ -314,6 +487,90 @@ export function QuickActionFab() {
                     : "Add an expense, bank transfer, or income"}
                 </p>
               </div>
+
+              <form onSubmit={handleQuickLine} className="mb-4">
+                <div className="relative mb-1 flex items-center gap-1">
+                  <label className="text-xs text-muted-foreground">
+                    Type it in one line
+                  </label>
+                  <button
+                    type="button"
+                    aria-label="How to type a line"
+                    aria-expanded={showSyntax}
+                    onClick={() => (showSyntax ? closeSyntax() : openSyntax(true))}
+                    onBlur={closeSyntax}
+                    onFocus={() => openSyntax()}
+                    onMouseEnter={() => openSyntax()}
+                    onMouseLeave={closeSyntax}
+                    className="group flex items-center justify-center size-6 rounded-full text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <Info className="size-3.5" />
+                  </button>
+                  {showSyntax && (
+                    <div
+                      role="tooltip"
+                      className="absolute left-0 top-full z-10 mt-1 w-72 max-w-[calc(100vw-4rem)] rounded-md border border-border bg-popover p-3 text-xs text-popover-foreground shadow-lg"
+                    >
+                      Amount, #fun / #fund / #future, an account name, + for
+                      income, #tag to track a trip or festival. Split a receipt:
+                      mart 3000 = food 2000 + household.
+                    </div>
+                  )}
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    autoFocus
+                    value={quickLine}
+                    onChange={(e) => setQuickLine(e.target.value)}
+                    placeholder="coffee 150 #fun esewa"
+                    className="flex-1 min-w-0 h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm"
+                  />
+                  <button
+                    type="submit"
+                    disabled={saving || !quickLine.trim()}
+                    className="h-11 lg:h-9 px-3.5 rounded-md bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+                  >
+                    Add
+                  </button>
+                </div>
+                <label className="flex items-center gap-2 mt-2 text-xs text-muted-foreground cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={saveTemplate}
+                    onChange={(e) => setSaveTemplate(e.target.checked)}
+                    className="size-4 accent-primary"
+                  />
+                  Save this line for one-tap use
+                </label>
+                {templates.length > 0 && (
+                  <div className="flex flex-wrap gap-2 mt-3">
+                    {templates.map((t) => (
+                      <span
+                        key={t}
+                        className="inline-flex items-center h-9 rounded-md bg-secondary text-secondary-foreground text-xs font-medium"
+                      >
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={(e) => handleQuickLine(e, t)}
+                          className="h-9 pl-3 pr-2 rounded-l-md hover:bg-accent transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          {t}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Remove ${t}`}
+                          onClick={() => storeTemplates(templates.filter((x) => x !== t))}
+                          className="h-9 px-2 rounded-r-md text-muted-foreground hover:text-destructive transition-colors cursor-pointer"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </form>
 
               {/* Action Type Switcher */}
               <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-muted mb-5">
@@ -387,7 +644,6 @@ export function QuickActionFab() {
                           ref={categoryRef}
                           type="text"
                           required
-                          autoFocus
                           list="quick-entry-categories"
                           placeholder="e.g. Groceries, Rent, Coffee"
                           value={expCategory}
@@ -416,7 +672,7 @@ export function QuickActionFab() {
                             </option>
                             {accounts.map((a) => (
                               <option key={a.account} value={a.account}>
-                                {a.account} ({formatNPR(a.amount)})
+                                {a.account} (<span className="amt">{formatMoney(a.amount, a.currency)}</span>)
                               </option>
                             ))}
                           </select>
@@ -477,7 +733,7 @@ export function QuickActionFab() {
                         >
                           {accounts.map((a) => (
                             <option key={a.account} value={a.account}>
-                              {a.account} ({formatNPR(a.amount)})
+                              {a.account} (<span className="amt">{formatMoney(a.amount, a.currency)}</span>)
                             </option>
                           ))}
                         </select>
@@ -493,7 +749,7 @@ export function QuickActionFab() {
                         >
                           {accounts.map((a) => (
                             <option key={a.account} value={a.account}>
-                              {a.account} ({formatNPR(a.amount)})
+                              {a.account} (<span className="amt">{formatMoney(a.amount, a.currency)}</span>)
                             </option>
                           ))}
                         </select>
@@ -501,7 +757,7 @@ export function QuickActionFab() {
                     </div>
                     <div>
                       <label className="block text-xs text-muted-foreground mb-1">
-                        Transfer Amount (NPR)
+                        Transfer Amount ({normaliseCurrency(accounts.find((a) => a.account === effectiveFrom)?.currency)})
                       </label>
                       <input
                         type="number"
@@ -569,7 +825,7 @@ export function QuickActionFab() {
                             </option>
                             {accounts.map((a) => (
                               <option key={a.account} value={a.account}>
-                                {a.account} ({formatNPR(a.amount)})
+                                {a.account} (<span className="amt">{formatMoney(a.amount, a.currency)}</span>)
                               </option>
                             ))}
                           </select>

@@ -46,7 +46,7 @@ interface HistoryMonth {
   remaining: number;
   expenses: { category: string; bucket: string; amount: number }[];
   incomes: { source: string; amount: number }[];
-  accounts: { account: string; amount: number }[];
+  accounts: { account: string; amount: number; currency?: string }[];
 }
 
 export default function HistoryPage() {
