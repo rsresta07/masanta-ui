@@ -17,13 +17,17 @@ import {
   PanelLeftOpen,
   Sun,
   Moon,
+  Eye,
+  EyeOff,
   LogOut,
   Wallet,
+  Compass,
 } from "lucide-react";
 import { clsx } from "clsx";
 import { getMe, logoutUser } from "../api";
 import { Login } from "./Login";
 import { QuickActionFab } from "./QuickActionFab";
+import { SpendNotifier } from "./SpendNotifier";
 
 const DESKTOP_NAV_ITEMS = [
   { href: "/", label: "Prediction", icon: TrendingUp },
@@ -33,6 +37,7 @@ const DESKTOP_NAV_ITEMS = [
   { href: "/categories", label: "Categories", icon: Tags },
   { href: "/savings", label: "Savings", icon: Target },
   { href: "/charts", label: "Charts", icon: BarChart3 },
+  { href: "/planner", label: "Planner", icon: Compass },
   { href: "/settings", label: "Settings", icon: Settings },
 ] as const;
 
@@ -60,6 +65,11 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
     return localStorage.getItem("theme") === "dark" ? "dark" : "light";
   });
 
+  const [hidden, setHidden] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return localStorage.getItem("hide-amounts") === "1";
+  });
+
   const {
     data: me,
     isLoading: authLoading,
@@ -77,6 +87,20 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
       localStorage.setItem("theme", theme);
     }
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("hide-amounts", hidden);
+    localStorage.setItem("hide-amounts", hidden ? "1" : "0");
+  }, [hidden]);
+
+  // Alt+B toggles the blur, handy when someone walks up behind you.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey && e.key.toLowerCase() === "b") setHidden((h) => !h);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const handleLogout = async () => {
     try {
@@ -106,6 +130,7 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
 
   return (
     <div className="min-h-dvh flex bg-background text-foreground">
+      <SpendNotifier />
       {/* Desktop Collapsible Sidebar */}
       <aside
         className={clsx(
@@ -167,6 +192,20 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
         <div className="p-2 border-t border-sidebar-border space-y-1">
           <button
             type="button"
+            onClick={() => setHidden((h) => !h)}
+            title="Hide amounts (Alt+B)"
+            aria-pressed={hidden}
+            className={clsx(
+              "w-full flex items-center gap-3 h-10 px-3 rounded-md text-sm font-medium text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors cursor-pointer",
+              collapsed && "justify-center px-0",
+            )}
+          >
+            {hidden ? <EyeOff className="size-5 shrink-0" /> : <Eye className="size-5 shrink-0" />}
+            {!collapsed && <span>{hidden ? "Show amounts" : "Hide amounts"}</span>}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
             title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
             className={clsx(
@@ -225,17 +264,26 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
           </div>
           <div className="flex items-center gap-1">
             <Link
-              href="/charts"
-              aria-label="Charts"
+              href="/planner"
+              aria-label="Planner"
               className={clsx(
                 "flex items-center justify-center min-h-11 min-w-11 rounded-md active:bg-muted/50",
-                pathname === "/charts"
+                pathname === "/planner"
                   ? "text-primary"
                   : "text-muted-foreground",
               )}
             >
-              <BarChart3 className="size-5" />
+              <Compass className="size-5" />
             </Link>
+            <button
+              type="button"
+              onClick={() => setHidden((h) => !h)}
+              aria-label="Hide amounts"
+              aria-pressed={hidden}
+              className="flex items-center justify-center min-h-11 min-w-11 rounded-md text-muted-foreground active:bg-muted/50 cursor-pointer"
+            >
+              {hidden ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+            </button>
             <button
               type="button"
               onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}

@@ -179,3 +179,19 @@
     letter-spacing: var(--tracking-normal);
   }
 }
+
+/* Privacy mode: every amount is rendered in the mono face, so blur that. */
+.hide-amounts .font-mono,
+.hide-amounts .amt,
+.hide-amounts .recharts-cartesian-axis-tick text,
+.hide-amounts .recharts-pie-labels text,
+.hide-amounts .recharts-label,
+.hide-amounts .recharts-tooltip-wrapper {
+  filter: blur(7px);
+  transition: filter 0.15s;
+  user-select: none;
+}
+.hide-amounts .font-mono:focus,
+.hide-amounts input.font-mono:hover {
+  filter: none;
+}
