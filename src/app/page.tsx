@@ -13,10 +13,11 @@ import { AppShell } from "../components/AppShell";
 import { TransactionModal } from "../components/TransactionModal";
 import {
   addSingleTransaction,
+  errorMessage,
   getBudgetWorkspace,
   getXlsxPrediction,
   importWorkbookToDB,
-  importXlsxFile,
+  pickCurrentMonth,
   uploadStatement,
 } from "../api";
 import { formatNPR } from "../lib/format";
@@ -27,21 +28,28 @@ export default function PredictionPage() {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [showAllCategories, setShowAllCategories] = useState(false);
 
-  const { data: xlsxData, isLoading: xlsxLoading } = useQuery({
-    queryKey: ["xlsx-prediction"],
-    queryFn: getXlsxPrediction,
-    retry: false,
-  });
-
-  const { data: workspaceData } = useQuery({
+  const { data: workspaceData, isLoading: workspaceLoading } = useQuery({
     queryKey: ["budget-workspace"],
     queryFn: getBudgetWorkspace,
     retry: false,
   });
 
-  const pred = xlsxData?.prediction ?? workspaceData?.prediction;
-  const activeGoals = workspaceData?.months?.[0];
+  // The forecast comes from the months you track. The sample workbook file is only a fallback
+  // for a brand-new account with nothing recorded yet.
+  const hasTrackedData = (workspaceData?.prediction?.months_analyzed ?? 0) > 0;
+  const { data: xlsxData, isLoading: xlsxLoading } = useQuery({
+    queryKey: ["xlsx-prediction"],
+    queryFn: getXlsxPrediction,
+    enabled: !workspaceLoading && !hasTrackedData,
+    retry: false,
+  });
+
+  const pred = hasTrackedData
+    ? workspaceData?.prediction
+    : (xlsxData?.prediction ?? workspaceData?.prediction);
+  const activeGoals = pickCurrentMonth(workspaceData?.months ?? []);
   const goalPctFor = (bucket: string, fallback: number) => {
     if (!activeGoals) return fallback;
     if (bucket === "Fundamentals") return activeGoals.goal_fundamentals_pct;
@@ -64,12 +72,9 @@ export default function PredictionPage() {
         setStatusMessage(`Imported CSV statement "${file.name}".`);
         await queryClient.invalidateQueries({ queryKey: ["transactions"] });
       } else {
-        const [res] = await Promise.all([
-          importXlsxFile(file),
-          importWorkbookToDB(file),
-        ]);
+        const res = await importWorkbookToDB(file);
         setStatusMessage(
-          `Imported ${res.imported_count ?? 0} entries across ${res.workbook.months.length} months.`,
+          `Imported ${res.months_imported ?? 0} months and ${res.plans_imported ?? 0} savings goals.`,
         );
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ["xlsx-prediction"] }),
@@ -77,8 +82,8 @@ export default function PredictionPage() {
           queryClient.invalidateQueries({ queryKey: ["transactions"] }),
         ]);
       }
-    } catch {
-      setStatusMessage("Could not import file.");
+    } catch (e) {
+      setStatusMessage(errorMessage(e, "Could not import file."));
     } finally {
       setImporting(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -138,7 +143,7 @@ export default function PredictionPage() {
           <p className="text-xs text-primary">{statusMessage}</p>
         )}
 
-        {xlsxLoading && !pred ? (
+        {(workspaceLoading || xlsxLoading) && !pred ? (
           <div className="space-y-4">
             <div className="h-16 w-full rounded-md bg-muted animate-pulse" />
             <div className="h-64 w-full rounded-md bg-muted animate-pulse" />
@@ -179,14 +184,16 @@ export default function PredictionPage() {
               </div>
             </section>
 
-            {/* 40/40/20 Bucket Allocation */}
+            {/* Unified Bucket Targets & Next-Month Forecast */}
             <section className="space-y-4 pb-6 border-b border-border">
               <div>
                 <h2 className="text-base font-bold text-foreground">
-                  {splitLabel} Bucket Allocation
+                  Bucket Targets &amp; Forecast ({splitLabel})
                 </h2>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Target split vs predicted next-month spend
+                  {activeGoals
+                    ? `This month (${activeGoals.name}) actual vs target • Next month (${pred.next_month}) forecast`
+                    : `Target split vs predicted ${pred.next_month} spend`}
                 </p>
               </div>
 
@@ -198,31 +205,69 @@ export default function PredictionPage() {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   {(pred.bucket_breakdown ?? []).map((b) => {
                     const goalPct = goalPctFor(b.bucket, b.recommended_pct);
-                    const targetAmt = (pred.recommended_budget * goalPct) / 100;
+                    const predTargetAmt =
+                      (pred.recommended_budget * goalPct) / 100;
+                    const curTargetAmt = activeGoals
+                      ? (activeGoals.budget * goalPct) / 100
+                      : predTargetAmt;
+                    const curSpentAmt = activeGoals
+                      ? (activeGoals.expenses ?? [])
+                          .filter((e) => e.bucket === b.bucket)
+                          .reduce((s, e) => s + e.amount, 0)
+                      : 0;
+                    const barPct =
+                      curTargetAmt > 0
+                        ? Math.min(
+                            100,
+                            Math.round((curSpentAmt / curTargetAmt) * 100),
+                          )
+                        : Math.min(100, b.predicted_pct);
+
                     return (
-                      <div key={b.bucket} className="space-y-1.5">
+                      <div key={b.bucket} className="space-y-2">
                         <div className="flex items-baseline justify-between gap-2">
                           <span className="text-sm font-medium text-foreground">
-                            {b.bucket}
+                            {b.bucket} ({goalPct}%)
                           </span>
                           <span className="text-xs text-muted-foreground tabular-nums">
-                            Goal {goalPct}% • Pred {b.predicted_pct}%
+                            Pred {b.predicted_pct}%
                           </span>
                         </div>
-                        <p className="text-base font-mono tabular-nums font-bold text-primary">
-                          {formatNPR(b.predicted_amount)}
-                        </p>
-                        <p className="text-xs font-mono tabular-nums text-muted-foreground">
-                          Target: {formatNPR(targetAmt)}
-                        </p>
+
+                        {activeGoals ? (
+                          <div className="flex items-baseline justify-between gap-2 text-xs font-mono tabular-nums">
+                            <span className="text-foreground font-medium">
+                              {formatNPR(curSpentAmt)}
+                            </span>
+                            <span className="text-muted-foreground">
+                              / {formatNPR(curTargetAmt)} ({activeGoals.name})
+                            </span>
+                          </div>
+                        ) : (
+                          <p className="text-xs font-mono tabular-nums text-muted-foreground">
+                            Target: {formatNPR(predTargetAmt)}
+                          </p>
+                        )}
+
                         <div className="w-full h-1.5 rounded-full bg-muted overflow-hidden">
                           <div
-                            className="h-full bg-primary rounded-full transition-all"
-                            style={{
-                              width: `${Math.min(100, b.predicted_pct)}%`,
-                            }}
+                            className={`h-full rounded-full transition-all ${
+                              activeGoals &&
+                              curTargetAmt > 0 &&
+                              curSpentAmt > curTargetAmt
+                                ? "bg-destructive"
+                                : "bg-primary"
+                            }`}
+                            style={{ width: `${barPct}%` }}
                           />
                         </div>
+
+                        <p className="text-xs font-mono tabular-nums text-muted-foreground">
+                          Next month ({pred.next_month}):{" "}
+                          <span className="text-primary font-medium">
+                            {formatNPR(b.predicted_amount)}
+                          </span>
+                        </p>
                       </div>
                     );
                   })}
@@ -237,7 +282,8 @@ export default function PredictionPage() {
                   Category Expense Forecast ({pred.next_month})
                 </h2>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Weighted moving average compared to last month
+                  Next-month forecast for {pred.next_month} • Weighted moving
+                  average vs last month
                 </p>
               </div>
 
@@ -246,50 +292,66 @@ export default function PredictionPage() {
                   No category predictions yet.
                 </p>
               ) : (
-                <div className="divide-y divide-border">
-                  {(pred.category_predictions ?? []).map((cat) => (
-                    <div
-                      key={`${cat.bucket}-${cat.category}`}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between py-3 gap-2 text-sm"
+                <>
+                  <div className="divide-y divide-border">
+                    {(showAllCategories
+                      ? (pred.category_predictions ?? [])
+                      : (pred.category_predictions ?? []).slice(0, 5)
+                    ).map((cat) => (
+                      <div
+                        key={`${cat.bucket}-${cat.category}`}
+                        className="flex flex-col sm:flex-row sm:items-center justify-between py-3 gap-2 text-sm"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-medium text-foreground">
+                            {cat.category}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {cat.bucket}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center justify-between sm:justify-end gap-6">
+                          <div className="text-left sm:text-right">
+                            <p className="text-[11px] text-muted-foreground">
+                              Last / Avg
+                            </p>
+                            <p className="text-xs font-mono tabular-nums text-muted-foreground">
+                              {formatNPR(cat.last_month_amount)} /{" "}
+                              {formatNPR(cat.average_amount)}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono tabular-nums font-bold text-foreground">
+                              {formatNPR(cat.predicted_amount)}
+                            </span>
+                            {cat.trend === "up" && (
+                              <TrendingUp className="size-4 text-destructive" />
+                            )}
+                            {cat.trend === "down" && (
+                              <TrendingDown className="size-4 text-primary" />
+                            )}
+                            {cat.trend === "stable" && (
+                              <Minus className="size-4 text-muted-foreground" />
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  {(pred.category_predictions ?? []).length > 5 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllCategories((s) => !s)}
+                      className="h-9 px-3.5 rounded-md bg-secondary text-secondary-foreground text-xs font-medium hover:opacity-90 transition cursor-pointer"
                     >
-                      <div className="min-w-0">
-                        <p className="font-medium text-foreground">
-                          {cat.category}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {cat.bucket}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center justify-between sm:justify-end gap-6">
-                        <div className="text-left sm:text-right">
-                          <p className="text-[11px] text-muted-foreground">
-                            Last / Avg
-                          </p>
-                          <p className="text-xs font-mono tabular-nums text-muted-foreground">
-                            {formatNPR(cat.last_month_amount)} /{" "}
-                            {formatNPR(cat.average_amount)}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono tabular-nums font-bold text-foreground">
-                            {formatNPR(cat.predicted_amount)}
-                          </span>
-                          {cat.trend === "up" && (
-                            <TrendingUp className="size-4 text-destructive" />
-                          )}
-                          {cat.trend === "down" && (
-                            <TrendingDown className="size-4 text-primary" />
-                          )}
-                          {cat.trend === "stable" && (
-                            <Minus className="size-4 text-muted-foreground" />
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                      {showAllCategories
+                        ? "Show less"
+                        : `See more (${(pred.category_predictions ?? []).length - 5} more)`}
+                    </button>
+                  )}
+                </>
               )}
             </section>
           </>
