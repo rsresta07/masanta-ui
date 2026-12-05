@@ -14,9 +14,12 @@ import {
   type BudgetMonth,
 } from "../api";
 import { convert, formatMoney, normaliseCurrency } from "../lib/currency";
+import { GoalHint } from "./GoalHint";
 import { parseQuickAdd } from "../lib/quickadd";
 
 const TOOLTIP_DELAY_MS = 250;
+
+const todayISO = () => new Date().toISOString().split("T")[0];
 
 type ActionTab = "expense" | "transfer" | "income";
 
@@ -36,7 +39,17 @@ export function QuickActionFab() {
   });
 
   const months = useMemo(() => data?.months ?? [], [data]);
-  const activeMonth: BudgetMonth | undefined = pickCurrentMonth(months);
+  // The entry date picks the Nepali month it is saved into (default: today).
+  const [entryDate, setEntryDate] = useState(todayISO);
+  const dateMonth: BudgetMonth | undefined = months.find(
+    (m) => entryDate >= m.start_date.slice(0, 10) && entryDate <= m.end_date.slice(0, 10),
+  );
+  const noMonthForDate = months.length > 0 && !!entryDate && !dateMonth;
+  const activeMonth: BudgetMonth | undefined =
+    entryDate === todayISO() || !entryDate ? pickCurrentMonth(months) : dateMonth;
+  const noMonthMessage = noMonthForDate
+    ? "No month covers that date. Pick a date inside one of your months."
+    : "Your current month is still loading. Try again in a moment.";
   const accounts = useMemo(
     () => activeMonth?.accounts ?? [],
     [activeMonth],
@@ -136,11 +149,13 @@ export function QuickActionFab() {
     setTransferAmount("");
     setIncSource("");
     setIncAmount("");
+    setEntryDate(todayISO());
   };
 
   const handleClose = () => {
     setIsOpen(false);
     setError("");
+    setEntryDate(todayISO());
   };
 
   const invalidateAll = async () => {
@@ -149,6 +164,8 @@ export function QuickActionFab() {
       queryClient.invalidateQueries({ queryKey: ["xlsx-prediction"] }),
       queryClient.invalidateQueries({ queryKey: ["insights"] }),
       queryClient.invalidateQueries({ queryKey: ["allowances"] }),
+      queryClient.invalidateQueries({ queryKey: ["savings"] }),
+      queryClient.invalidateQueries({ queryKey: ["networth"] }),
     ]);
   };
 
@@ -188,7 +205,7 @@ export function QuickActionFab() {
     e.preventDefault();
     const line = override ?? quickLine;
     if (!activeMonth) {
-      setError("Your current month is still loading. Try again in a moment.");
+      setError(noMonthMessage);
       return;
     }
     const parsed = parseQuickAdd(
@@ -275,6 +292,7 @@ export function QuickActionFab() {
             tag: parsed.tag,
             amount: parsed.amount,
             category: parsed.splits ? parsed.category : category,
+            date: entryDate,
           });
           await queryClient.invalidateQueries({ queryKey: ["tags"] });
         } catch {
@@ -299,7 +317,7 @@ export function QuickActionFab() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeMonth) {
-      setError("Your current month is still loading. Try again in a moment.");
+      setError(noMonthMessage);
       return;
     }
     setError("");
@@ -484,8 +502,34 @@ export function QuickActionFab() {
                 <p className="text-xs text-muted-foreground mt-0.5">
                   {activeMonth
                     ? `Saving to ${activeMonth.name}`
-                    : "Add an expense, bank transfer, or income"}
+                    : noMonthForDate
+                      ? "No month covers that date"
+                      : "Add an expense, bank transfer, or income"}
                 </p>
+              </div>
+
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <label htmlFor="qe-date" className="text-xs text-muted-foreground">
+                  Date
+                </label>
+                <div className="flex items-center gap-2">
+                  {entryDate !== todayISO() && (
+                    <button
+                      type="button"
+                      onClick={() => setEntryDate(todayISO())}
+                      className="text-xs font-medium text-primary hover:opacity-80 cursor-pointer"
+                    >
+                      Today
+                    </button>
+                  )}
+                  <input
+                    id="qe-date"
+                    type="date"
+                    value={entryDate}
+                    onChange={(e) => setEntryDate(e.target.value)}
+                    className="h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm font-mono tabular-nums"
+                  />
+                </div>
               </div>
 
               <form onSubmit={handleQuickLine} className="mb-4">
@@ -699,6 +743,7 @@ export function QuickActionFab() {
                             </option>
                           ))}
                         </select>
+                        <GoalHint bucket={expBucket} category={expCategory} />
                       </div>
                       <div>
                         <label className="block text-xs text-muted-foreground mb-1">

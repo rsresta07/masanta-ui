@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Plus } from "lucide-react";
 import { clsx } from "clsx";
+import { GoalHint } from "./GoalHint";
 import {
   addSingleTransaction,
   addTagEntry,
@@ -44,6 +45,7 @@ export function TransactionModal({ isOpen, onClose }: TransactionModalProps) {
 
   const months = useMemo(() => data?.months ?? [], [data]);
   const activeMonth = pickCurrentMonth(months);
+  const [date, setDate] = useState(today);
   const accounts = useMemo(() => activeMonth?.accounts ?? [], [activeMonth]);
   const rates = useMemo(() => data?.rates ?? { NPR: 1 }, [data]);
 
@@ -53,7 +55,6 @@ export function TransactionModal({ isOpen, onClose }: TransactionModalProps) {
   const [bucketPick, setBucketPick] = useState<string | null>(null);
   const [account, setAccount] = useState("");
   const [tag, setTag] = useState("");
-  const [date, setDate] = useState(today);
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -196,7 +197,7 @@ export function TransactionModal({ isOpen, onClose }: TransactionModalProps) {
         }
       }
       await Promise.all(
-        ["budget-workspace", "transactions", "transaction-totals", "xlsx-prediction", "insights", "allowances", "tags"].map(
+        ["budget-workspace", "transactions", "transaction-totals", "xlsx-prediction", "insights", "allowances", "tags", "savings", "networth"].map(
           (key) => queryClient.invalidateQueries({ queryKey: [key] }),
         ),
       );
@@ -375,6 +376,7 @@ export function TransactionModal({ isOpen, onClose }: TransactionModalProps) {
                         </button>
                       ))}
                     </div>
+                    <GoalHint bucket={bucket} category={name} />
                     {match && bucketPick === null && (
                       <p className="text-[11px] text-muted-foreground mt-1">
                         {match.name} usually goes in {match.bucket}.

@@ -40,7 +40,7 @@ export function NetWorthView() {
   const change = latest.net_worth - first.net_worth;
   const rows = data.map((p) => ({
     name: p.month.split(" ")[0],
-    Assets: p.assets,
+    Assets: p.assets + (p.unassigned ?? 0) + (p.savings ?? 0),
     Debts: p.liabilities,
     "Net worth": p.net_worth,
   }));
@@ -57,9 +57,23 @@ export function NetWorthView() {
           </span>
         </p>
         <p className="text-xs text-muted-foreground">
-          Assets
+          In accounts
           <span className="block text-base font-mono tabular-nums font-medium text-foreground">
             {formatNPR(latest.assets)}
+          </span>
+        </p>
+        {(latest.unassigned ?? 0) > 0 && (
+          <p className="text-xs text-muted-foreground">
+            Not in an account yet
+            <span className="block text-base font-mono tabular-nums font-medium text-foreground">
+              {formatNPR(latest.unassigned ?? 0)}
+            </span>
+          </p>
+        )}
+        <p className="text-xs text-muted-foreground">
+          Savings goals
+          <span className="block text-base font-mono tabular-nums font-medium text-foreground">
+            {formatNPR(latest.savings ?? 0)}
           </span>
         </p>
         <p className="text-xs text-muted-foreground">
@@ -105,6 +119,20 @@ export function NetWorthView() {
         </ResponsiveContainer>
       </div>
       <p className="text-xs text-muted-foreground">
+        {(latest.unassigned ?? 0) > 0 && (
+          <>
+            This month&apos;s sheet holds {formatNPR(latest.unassigned ?? 0)} more than
+            your account balances show (for example a salary added without choosing
+            an account). It is counted here; set the balances in Settings → Accounts
+            to place it.{" "}
+          </>
+        )}
+        Net worth is your account balances plus the money collected in your savings
+        goals, minus debts. Each month shows what the goals held then, rebuilt from the deposits recorded
+        since (new deposits, recurring deposits and edits on the Savings page). Before
+        deposits were recorded, earlier months show today&apos;s goal total. Count a goal
+        either here or in an account, not both: if its money is also in an account
+        balance, lower that balance or the goal&apos;s collected amount.
         Assets are the account balances recorded in each month. Balances held in
         other currencies are valued at today&apos;s exchange rate for every month, since
         past rates are not kept. Debts come from the Debts tab and count from the

@@ -1,4 +1,5 @@
 import type { Allowance, BudgetMonth, Insights } from "../api";
+import { bucketTargets } from "./buckets";
 import { formatNPR } from "./format";
 
 export const SPENDING_BUCKETS = ["Fundamentals", "Fun Bucket"] as const;
@@ -18,13 +19,7 @@ export interface SpendAlert {
 }
 
 export function bucketStatsFor(month: BudgetMonth): BucketStat[] {
-  const pct: Record<string, number> = {
-    Fundamentals: month.goal_fundamentals_pct,
-    "Fun Bucket": month.goal_fun_pct,
-    "Future You": month.goal_future_pct,
-  };
-  return Object.keys(pct).map((bucket) => {
-    const target = (month.budget * pct[bucket]) / 100;
+  return bucketTargets(month).map(({ bucket, target }) => {
     const spent = month.expenses
       .filter((e) => e.bucket === bucket)
       .reduce((s, e) => s + e.amount, 0);
