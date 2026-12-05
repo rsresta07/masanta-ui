@@ -134,6 +134,12 @@ export interface CategoryPrediction {
   average_amount: number;
   last_month_amount: number;
   trend: "up" | "down" | "stable";
+  /** About 80% range from how far earlier forecasts missed. */
+  low?: number;
+  high?: number;
+  confidence?: "high" | "medium" | "low";
+  /** Forecaster that backtested best for this category. */
+  method?: string;
 }
 
 export interface BucketSummary {
@@ -153,6 +159,12 @@ export interface BudgetPrediction {
   bucket_breakdown: BucketSummary[];
   category_predictions: CategoryPrediction[];
   months_analyzed: number;
+  /** Future You deposits; not part of predicted_total_expense. */
+  predicted_savings?: number;
+  low_total_expense?: number;
+  high_total_expense?: number;
+  /** How close past total forecasts landed; null until about 4 months exist. */
+  accuracy_pct?: number | null;
 }
 
 export interface SavingsPlanItem {
@@ -634,6 +646,10 @@ export interface NetWorthPoint {
   start_date: string;
   assets: number;
   liabilities: number;
+  /** What the savings goals held at the start of this month. */
+  savings?: number;
+  /** Income on the month sheet that no account balance reflects yet (newest point only). */
+  unassigned?: number;
   net_worth: number;
   /** An account in a currency with no known rate was left out of assets. */
   unconverted?: boolean;

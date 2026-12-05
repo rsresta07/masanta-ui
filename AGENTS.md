@@ -29,6 +29,8 @@ Authoritative rules for the Next.js 16 App Router frontend. Read `DESIGN.md` for
 - **F-6** Follow `DESIGN.md` for all layout, spacing, container, typography, and interaction decisions.
 - **F-7** Verify every change with `npm run lint && npm run build` from `budget-predictor-next/`.
 - **F-8** Tooltips (hover, focus or tap-to-toggle info popovers) open after a 250 ms delay (acceptable range 200–300 ms) and close immediately on mouse-leave or blur; a tap/click opens at once. Keep the delay in a named constant, never an inline literal, and keep every tooltip reachable by keyboard focus (`aria-label`, `role="tooltip"`).
+- **F-9** Bucket targets come only from `bucketTargets()` (`src/lib/buckets.ts`). Future You deposits are never counted as spending in totals, forecasts or alerts.
+- **F-10** "Spent" is Fundamentals + Fun; "Saved" is Future You. Show them as separate figures and never add Saved into an expense total. Use `splitExpenses` / `monthFigures` from `src/lib/money.ts` instead of summing `expenses` by hand. Left = carry-over + income - spent - saved.
 
 ---
 
@@ -39,7 +41,7 @@ The system mirrors the `Budget Tracking.xlsx` workbook structure:
 | Concept | Description |
 |---|---|
 | **Nepali Month** | A real Bikram Sambat month (29–32 days, e.g. `Mangsir 2083` = 17 Nov → 15 Dec 2026). Created automatically by the API; the user never types names or dates. Starting balance and account balances carry over from the previous month and can be corrected in the UI |
-| **Bucket** | One of `Fundamentals` (40%), `Fun Bucket` (40%), `Future You` (20%) |
+| **Bucket** | One of `Fundamentals`, `Fun Bucket`, `Future You` with percentages that sum to 100 (default 40/40/20). **Future You** is that percentage of all the money (starting balance + income). **Fundamentals** and **Fun** split the month's spending `budget` in the ratio of their percentages (30/30 = half each). Future You expenses are savings, not spending. Always compute targets with `bucketTargets` in `src/lib/buckets.ts`; never `budget * pct` |
 | **Category Expense** | A named expense belonging to a bucket within a month |
 | **Bank / Wallet Balance** | Per-account balances (`Cash`, `eSewa`, `LSL`, `PCBL`, `Khalti`, `GFIL`), each held in a `currency` (default NPR). Income, expenses and budgets are always NPR; foreign balances are converted with `rates` for totals |
 | **Savings Plan** | A goal with `name`, `target_amount`, `collected_total`, `type`, `remarks` |
@@ -52,7 +54,10 @@ The system mirrors the `Budget Tracking.xlsx` workbook structure:
 | Endpoint | Method | Purpose |
 |---|---|---|
 | `/login` | POST | JWT auth |
-| `/transactions` | GET/POST/DELETE | Legacy per-transaction CRUD |
+| `/transactions` | GET/POST/DELETE | Legacy per-transaction log. GET is paged: `page`, `limit` (max 20), `search`, `category`; answers `{items,total,page,limit,has_more,summary}` like every list endpoint |
+| `/transactions/totals` | GET | Top category totals for the charts |
+| `/categories` | GET | Paged categories with `summary` (`total_tracked`, `default_count`, `custom_count`) |
+| `/budget/savings` | GET/POST | Savings goals (paged GET with `summary`). Saving a month moves a goal named like a Future You expense by the change in that expense |
 | `/transactions/preview` | POST | CSV headers, sample rows and a guessed column mapping |
 | `/transactions/bulk` | POST | Bulk CSV import; optional `date_col`, `desc_col`, `amount_col`, `has_header` form fields; skips duplicates and returns `imported_count`, `duplicate_count`, `invalid_count` |
 | `/budget/months` | GET | Full workspace: months + plan + prediction |
@@ -66,7 +71,7 @@ The system mirrors the `Budget Tracking.xlsx` workbook structure:
 | `/budget/rates` | GET | NPR per unit of each currency (Nepal Rastra Bank, fallback open.er-api.com), cached 12 h; `?refresh=1` forces a fetch. The workspace response also carries `rates` |
 | `/budget/debts` | GET/POST | Debts (POST upserts by name and records the balance for the current Nepali month) |
 | `/budget/debts/:id` | DELETE | Remove a debt |
-| `/budget/networth` | GET | Assets (account balances) minus debts for up to 12 months, oldest first |
+| `/budget/networth` | GET | Account balances plus savings-goal money (`savings`, rebuilt per month from `savings_ledger`) minus debts for up to 12 months, oldest first |
 | `/budget/cashflow` | GET | Recurring income and bills from today to the end of next month with a running balance |
 | `/budget/tags` | GET/POST | Tag totals / add a tagged spend entry |
 | `/budget/tags/:tag` | GET | Entries for one tag |
