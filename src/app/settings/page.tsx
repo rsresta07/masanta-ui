@@ -5,7 +5,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Landmark, PieChart, Plus, Save, Trash2 } from "lucide-react";
 import { AppShell } from "../../components/AppShell";
 import {
+  errorMessage,
   getBudgetWorkspace,
+  pickCurrentMonth,
   updateBudgetMonth,
   type BudgetMonth,
 } from "../../api";
@@ -21,8 +23,14 @@ export default function SettingsPage() {
 
   const months = useMemo(() => data?.months ?? [], [data]);
   const [selectedId, setSelectedId] = useState<string>("");
+  const [activeTab, setActiveTab] = useState<"general" | "accounts">(() => {
+    if (typeof window === "undefined") return "general";
+    return new URLSearchParams(window.location.search).get("tab") === "accounts"
+      ? "accounts"
+      : "general";
+  });
   const activeMonth: BudgetMonth | undefined =
-    months.find((m) => m.id === selectedId) ?? months[0];
+    months.find((m) => m.id === selectedId) ?? pickCurrentMonth(months);
 
   // Bucket split drafts
   const [fundPct, setFundPct] = useState<number | null>(null);
@@ -38,6 +46,7 @@ export default function SettingsPage() {
   const [newAccName, setNewAccName] = useState("");
   const [newAccAmt, setNewAccAmt] = useState("");
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
   const curFund = fundPct ?? activeMonth?.goal_fundamentals_pct ?? 40;
   const curFun = funPct ?? activeMonth?.goal_fun_pct ?? 40;
@@ -57,6 +66,7 @@ export default function SettingsPage() {
     e.preventDefault();
     if (!activeMonth || totalPct !== 100) return;
     setSaving(true);
+    setError("");
     setBucketStatus("");
     try {
       await updateBudgetMonth(activeMonth.id, {
@@ -78,6 +88,8 @@ export default function SettingsPage() {
         refetch(),
         queryClient.invalidateQueries({ queryKey: ["xlsx-prediction"] }),
       ]);
+    } catch (e) {
+      setError(errorMessage(e, "Could not save. Your change was not applied."));
     } finally {
       setSaving(false);
     }
@@ -88,20 +100,23 @@ export default function SettingsPage() {
   ) => {
     if (!activeMonth) return;
     setSaving(true);
+    setError("");
     try {
       await updateBudgetMonth(activeMonth.id, {
         starting_balance: activeMonth.starting_balance,
         total_net_income: activeMonth.total_net_income,
         budget: activeMonth.budget,
-        goal_fundamentals_pct: curFund,
-        goal_fun_pct: curFun,
-        goal_future_pct: curFuture,
+        goal_fundamentals_pct: activeMonth.goal_fundamentals_pct,
+        goal_fun_pct: activeMonth.goal_fun_pct,
+        goal_future_pct: activeMonth.goal_future_pct,
         incomes: activeMonth.incomes ?? [],
         expenses: activeMonth.expenses ?? [],
         accounts: nextAccounts,
       });
       setAccountEdits({});
       await refetch();
+    } catch (e) {
+      setError(errorMessage(e, "Could not save. Your change was not applied."));
     } finally {
       setSaving(false);
     }
@@ -156,27 +171,41 @@ export default function SettingsPage() {
     await saveAccounts(next);
   };
 
-  const actions =
-    months.length > 0 ? (
-      <select
-        value={activeMonth?.id ?? ""}
-        onChange={(e) => {
-          setSelectedId(e.target.value);
-          setFundPct(null);
-          setFunPct(null);
-          setFuturePct(null);
-          setBucketStatus("");
-          setAccountEdits({});
-        }}
-        className="h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-sm text-foreground"
-      >
-        {months.map((m) => (
-          <option key={m.id} value={m.id}>
-            {m.name}
-          </option>
-        ))}
-      </select>
-    ) : undefined;
+  const actions = (
+    <>
+      {months.length > 0 && (
+        <select
+          value={activeMonth?.id ?? ""}
+          onChange={(e) => {
+            setSelectedId(e.target.value);
+            setFundPct(null);
+            setFunPct(null);
+            setFuturePct(null);
+            setBucketStatus("");
+            setAccountEdits({});
+          }}
+          className="h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-sm text-foreground"
+        >
+          {months.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+            </option>
+          ))}
+        </select>
+      )}
+      {activeTab === "accounts" && Object.keys(accountEdits).length > 0 && (
+        <button
+          type="button"
+          onClick={handleSaveAccountEdits}
+          disabled={saving}
+          className="flex items-center gap-1.5 h-11 lg:h-9 px-3.5 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+        >
+          <Save className="size-4" />
+          <span>{saving ? "Saving..." : "Save Balances"}</span>
+        </button>
+      )}
+    </>
+  );
 
   return (
     <AppShell
@@ -195,11 +224,44 @@ export default function SettingsPage() {
         </div>
       ) : !activeMonth ? (
         <p className="text-sm text-muted-foreground py-8">
-          No Nepali months found yet. Open Workbook to initialize your current
-          month.
+          No months yet. Reload the page and your current Nepali month will be
+          created automatically.
         </p>
       ) : (
-        <div className="space-y-10">
+        <div className="space-y-8">
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          {/* Settings Tabs */}
+          <div className="inline-grid grid-cols-2 gap-1 p-1 rounded-lg bg-muted">
+            <button
+              type="button"
+              onClick={() => setActiveTab("general")}
+              className={`h-9 px-4 rounded-md text-sm font-medium transition cursor-pointer ${
+                activeTab === "general"
+                  ? "bg-background text-foreground shadow-2xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              General
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("accounts")}
+              className={`h-9 px-4 rounded-md text-sm font-medium transition cursor-pointer ${
+                activeTab === "accounts"
+                  ? "bg-background text-foreground shadow-2xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Accounts
+            </button>
+          </div>
+
+          {activeTab === "general" ? (
+            <div className="space-y-10">
           {/* Bucket Allocation Percentages (40 / 40 / 20) */}
           <section className="space-y-4 pb-8 border-b border-border">
             <div className="flex flex-wrap items-center justify-between gap-4">
@@ -300,121 +362,144 @@ export default function SettingsPage() {
               </div>
             </form>
           </section>
+            </div>
+          ) : (
+            <div className="space-y-8">
+              {/* Accounts Summary Strip */}
+              <section className="grid grid-cols-2 lg:grid-cols-3 gap-6 pb-6 border-b border-border">
+                <div>
+                  <p className="text-xs text-muted-foreground">Total Balance</p>
+                  <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-primary mt-1">
+                    {formatNPR(totalAccounts)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Accounts</p>
+                  <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-foreground mt-1">
+                    {(activeMonth.accounts ?? []).length}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Active Period</p>
+                  <p className="text-xl lg:text-2xl font-bold text-foreground mt-1">
+                    {activeMonth.name}
+                  </p>
+                </div>
+              </section>
 
-          {/* Accounts Input Section (Bank, Wallet, Cash) */}
-          <section className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
+              {/* Add Bank / Wallet / Cash Account */}
+              <section className="space-y-3 pb-6 border-b border-border">
                 <h2 className="text-base font-bold text-foreground flex items-center gap-2">
                   <Landmark className="size-4 text-primary" />
-                  <span>Accounts (Bank, Wallet &amp; Cash)</span>
+                  <span>Add Bank or Wallet</span>
                 </h2>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Total balance:{" "}
-                  <span className="font-mono tabular-nums font-bold text-primary">
-                    {formatNPR(totalAccounts)}
-                  </span>
-                </p>
-              </div>
-
-              {Object.keys(accountEdits).length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleSaveAccountEdits}
-                  disabled={saving}
-                  className="flex items-center gap-1.5 h-11 lg:h-9 px-3.5 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+                <form
+                  onSubmit={handleAddAccount}
+                  className="grid grid-cols-1 sm:grid-cols-4 gap-3 max-w-2xl"
                 >
-                  <Save className="size-4" />
-                  <span>{saving ? "Saving..." : "Save Balances"}</span>
-                </button>
-              )}
-            </div>
+                  <select
+                    value={newAccKind}
+                    onChange={(e) =>
+                      setNewAccKind(e.target.value as "Bank" | "Wallet" | "Cash")
+                    }
+                    className="h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm"
+                  >
+                    <option value="Bank">Bank</option>
+                    <option value="Wallet">Wallet</option>
+                    <option value="Cash">Cash</option>
+                  </select>
+                  <input
+                    type="text"
+                    required
+                    placeholder={
+                      newAccKind === "Wallet"
+                        ? "e.g. eSewa, Khalti"
+                        : newAccKind === "Cash"
+                          ? "e.g. Cash"
+                          : "e.g. LSL, PCBL, NIC Asia"
+                    }
+                    value={newAccName}
+                    onChange={(e) => setNewAccName(e.target.value)}
+                    className="h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm"
+                  />
+                  <input
+                    type="number"
+                    step="0.01"
+                    placeholder="Balance (NPR)"
+                    value={newAccAmt}
+                    onChange={(e) => setNewAccAmt(e.target.value)}
+                    className="h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm font-mono tabular-nums"
+                  />
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="flex items-center justify-center gap-1.5 h-11 lg:h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+                  >
+                    <Plus className="size-4" />
+                    <span>Add Account</span>
+                  </button>
+                </form>
+              </section>
 
-            <form
-              onSubmit={handleAddAccount}
-              className="grid grid-cols-1 sm:grid-cols-4 gap-3 max-w-2xl"
-            >
-              <select
-                value={newAccKind}
-                onChange={(e) =>
-                  setNewAccKind(e.target.value as "Bank" | "Wallet" | "Cash")
-                }
-                className="h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm"
-              >
-                <option value="Bank">Bank</option>
-                <option value="Wallet">Wallet</option>
-                <option value="Cash">Cash</option>
-              </select>
-              <input
-                type="text"
-                required
-                placeholder={
-                  newAccKind === "Wallet"
-                    ? "e.g. eSewa, Khalti"
-                    : newAccKind === "Cash"
-                      ? "e.g. Cash"
-                      : "e.g. LSL, PCBL, NIC Asia"
-                }
-                value={newAccName}
-                onChange={(e) => setNewAccName(e.target.value)}
-                className="h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm"
-              />
-              <input
-                type="number"
-                step="0.01"
-                placeholder="Balance (NPR)"
-                value={newAccAmt}
-                onChange={(e) => setNewAccAmt(e.target.value)}
-                className="h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm font-mono tabular-nums"
-              />
-              <button
-                type="submit"
-                disabled={saving}
-                className="flex items-center justify-center gap-1.5 h-11 lg:h-9 px-4 rounded-md bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
-              >
-                <Plus className="size-4" />
-                <span>Add Account</span>
-              </button>
-            </form>
+              {/* Editable Accounts List */}
+              <section className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <h2 className="text-base font-bold text-foreground">
+                    Balances ({activeMonth.name})
+                  </h2>
+                  {Object.keys(accountEdits).length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleSaveAccountEdits}
+                      disabled={saving}
+                      className="flex items-center gap-1.5 h-11 lg:h-9 px-3.5 rounded-md bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+                    >
+                      <Save className="size-4" />
+                      <span>{saving ? "Saving..." : "Save Balances"}</span>
+                    </button>
+                  )}
+                </div>
 
-            {(activeMonth.accounts ?? []).length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                No accounts added for {activeMonth.name} yet.
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {(activeMonth.accounts ?? []).map((acc) => (
-                  <div key={acc.account}>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="text-xs text-muted-foreground font-medium">
-                        {acc.account}
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveAccount(acc.account)}
-                        aria-label={`Remove ${acc.account}`}
-                        className="text-muted-foreground hover:text-destructive transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
-                    </div>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={accountEdits[acc.account] ?? acc.amount}
-                      onChange={(e) =>
-                        setAccountEdits((prev) => ({
-                          ...prev,
-                          [acc.account]: Number(e.target.value),
-                        }))
-                      }
-                      className="w-full h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm font-mono tabular-nums"
-                    />
+                {(activeMonth.accounts ?? []).length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    No bank or wallet accounts added for {activeMonth.name} yet.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {(activeMonth.accounts ?? []).map((acc) => (
+                      <div key={acc.account}>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-xs text-muted-foreground font-medium">
+                            {acc.account}
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveAccount(acc.account)}
+                            aria-label={`Remove ${acc.account}`}
+                            className="text-muted-foreground hover:text-destructive transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="size-3.5" />
+                          </button>
+                        </div>
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={accountEdits[acc.account] ?? acc.amount}
+                          onChange={(e) =>
+                            setAccountEdits((prev) => ({
+                              ...prev,
+                              [acc.account]: Number(e.target.value),
+                            }))
+                          }
+                          className="w-full h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm font-mono tabular-nums"
+                        />
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-            )}
-          </section>
+                )}
+              </section>
+            </div>
+          )}
         </div>
       )}
     </AppShell>
