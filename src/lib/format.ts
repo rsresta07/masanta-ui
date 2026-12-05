@@ -13,6 +13,11 @@ const MONTH_SHORT = [
   "Dec",
 ];
 
+export const BS_MONTH_NAMES = [
+  "Baisakh", "Jestha", "Ashadh", "Shrawan", "Bhadra", "Ashwin",
+  "Kartik", "Mangsir", "Poush", "Magh", "Falgun", "Chaitra",
+];
+
 export function formatNPR(amount: number): string {
   const safe = Number.isFinite(amount) ? amount : 0;
   return `NPR ${Math.round(safe).toLocaleString("en-US")}`;

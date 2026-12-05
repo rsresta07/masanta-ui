@@ -38,14 +38,75 @@ export interface Transaction {
   category_name: string;
 }
 
-export const getTransactions = async (): Promise<Transaction[]> => {
-  const response = await axios.get(`${API_BASE}/transactions`);
+export interface TransactionSummary {
+  total_amount: number;
+  top_category: string;
+  /** Every category that has transactions, for the filter menu. */
+  categories: string[];
+}
+
+export const getTransactions = async (
+  params: PageParams & { category?: string } = {},
+): Promise<PaginatedResponse<Transaction, TransactionSummary>> => {
+  const response = await axios.get(`${API_BASE}/transactions`, { params });
   return response.data;
 };
 
-export const uploadStatement = async (file: File) => {
+export interface CategoryTotal {
+  category: string;
+  total: number;
+}
+
+/** Spending per category (largest 20), for charts. */
+export const getTransactionTotals = async (): Promise<CategoryTotal[]> => {
+  const response = await axios.get(`${API_BASE}/transactions/totals`);
+  return response.data;
+};
+
+export interface ImportMapping {
+  /** Column index, -1 when the file has no date column. */
+  date_col: number;
+  desc_col: number;
+  amount_col: number;
+  has_header: boolean;
+}
+
+export interface ImportPreview {
+  headers: string[];
+  rows: string[][];
+  delimiter: string;
+  mapping: ImportMapping;
+  total_rows: number;
+}
+
+export interface ImportResult {
+  processed_count: number;
+  imported_count: number;
+  duplicate_count: number;
+  invalid_count: number;
+}
+
+export const previewStatement = async (file: File): Promise<ImportPreview> => {
   const formData = new FormData();
   formData.append("file", file);
+  const response = await axios.post(`${API_BASE}/transactions/preview`, formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return response.data;
+};
+
+export const uploadStatement = async (
+  file: File,
+  mapping?: ImportMapping,
+): Promise<ImportResult> => {
+  const formData = new FormData();
+  formData.append("file", file);
+  if (mapping) {
+    formData.append("date_col", String(mapping.date_col));
+    formData.append("desc_col", String(mapping.desc_col));
+    formData.append("amount_col", String(mapping.amount_col));
+    formData.append("has_header", String(mapping.has_header));
+  }
   const response = await axios.post(`${API_BASE}/transactions/bulk`, formData, {
     headers: { "Content-Type": "multipart/form-data" },
   });
@@ -111,6 +172,8 @@ export interface CategoryExpense {
 export interface AccountBalance {
   account: string;
   amount: number;
+  /** ISO code the balance is held in; missing or empty means NPR. */
+  currency?: string;
 }
 
 export interface MonthlySheet {
@@ -190,6 +253,8 @@ export interface BudgetMonth {
 }
 
 export interface BudgetWorkspaceResponse {
+  /** NPR per one unit of each currency (NPR itself is 1). */
+  rates?: Record<string, number>;
   months: BudgetMonth[];
   plan: SavingsPlanItem[];
   prediction: BudgetPrediction;
@@ -205,12 +270,39 @@ export const getBudgetWorkspace = async (): Promise<BudgetWorkspaceResponse> => 
   return response.data;
 };
 
-export interface PaginatedResponse<T> {
+/** Every list endpoint answers with this envelope. Pages hold at most 20 items. */
+export interface PaginatedResponse<T, S = unknown> {
   items: T[];
   total: number;
   page: number;
   limit: number;
   has_more: boolean;
+  /** Whole-list figures (totals, counts) that one page cannot show. */
+  summary?: S;
+}
+
+export interface PageParams {
+  page?: number;
+  limit?: number;
+  search?: string;
+}
+
+export const PAGE_SIZE = 20;
+
+/**
+ * Reads every page of a list. Use for calculations that need the whole list
+ * (alerts, payoff plans); lists on screen should load one page at a time instead.
+ */
+export async function fetchAllPages<T, S>(
+  fetchPage: (params: PageParams) => Promise<PaginatedResponse<T, S>>,
+): Promise<T[]> {
+  const out: T[] = [];
+  for (let page = 1; page <= 100; page++) {
+    const res = await fetchPage({ page, limit: PAGE_SIZE });
+    out.push(...res.items);
+    if (!res.has_more) break;
+  }
+  return out;
 }
 
 export const getBudgetHistory = async (params: {
@@ -318,6 +410,18 @@ export const importWorkbookToDB = async (file: File) => {
   return response.data;
 };
 
+export interface SavingsSummary {
+  total_saved: number;
+  total_target: number;
+}
+
+export const getSavingsPlans = async (
+  params: PageParams = {},
+): Promise<PaginatedResponse<SavingsPlanItem, SavingsSummary>> => {
+  const response = await axios.get(`${API_BASE}/budget/savings`, { params });
+  return response.data;
+};
+
 export const upsertSavingsPlan = async (data: {
   name: string;
   type: string;
@@ -344,8 +448,16 @@ export interface CategoryItem {
   total_amount: number;
 }
 
-export const getCategories = async (): Promise<CategoryItem[]> => {
-  const response = await axios.get(`${API_BASE}/categories`);
+export interface CategorySummary {
+  total_tracked: number;
+  default_count: number;
+  custom_count: number;
+}
+
+export const getCategories = async (
+  params: PageParams = {},
+): Promise<PaginatedResponse<CategoryItem, CategorySummary>> => {
+  const response = await axios.get(`${API_BASE}/categories`, { params });
   return response.data;
 };
 
@@ -356,4 +468,294 @@ export const createCategory = async (name: string): Promise<CategoryItem> => {
 
 export const deleteCategory = async (id: string): Promise<void> => {
   await axios.delete(`${API_BASE}/categories/${id}`);
+};
+
+export type RecurringFrequency = "weekly" | "monthly" | "quarterly" | "yearly";
+
+export interface RecurringItem {
+  id: string;
+  kind: "expense" | "income";
+  name: string;
+  /** Expenses only. */
+  bucket: string;
+  amount: number;
+  frequency: RecurringFrequency;
+  /** Weekday 0 (Sun) - 6 for weekly, otherwise the BS day of month. */
+  due_day: number;
+  /** BS month 1-12 for quarterly/yearly. */
+  due_month: number;
+  /** Amount normalised to one month. */
+  monthly_cost: number;
+  /** Next due date, YYYY-MM-DD. */
+  next_due: string;
+}
+
+export interface RecurringSummary {
+  monthly_expense: number;
+  yearly_expense: number;
+  monthly_income: number;
+}
+
+/** Soonest due first. */
+export const getRecurringItems = async (
+  params: PageParams = {},
+): Promise<PaginatedResponse<RecurringItem, RecurringSummary>> => {
+  const response = await axios.get(`${API_BASE}/budget/recurring`, { params });
+  return response.data;
+};
+
+/** Saves a rule; the server also applies it once to the current month. */
+export const createRecurringItem = async (data: {
+  kind: "expense" | "income";
+  name: string;
+  bucket?: string;
+  amount: number;
+  frequency?: RecurringFrequency;
+  due_day?: number;
+  due_month?: number;
+}): Promise<RecurringItem> => {
+  const response = await axios.post(`${API_BASE}/budget/recurring`, data);
+  return response.data;
+};
+
+export const deleteRecurringItem = async (id: string): Promise<void> => {
+  await axios.delete(`${API_BASE}/budget/recurring/${id}`);
+};
+
+export interface Allowance {
+  category: string;
+  amount: number;
+  rollover: boolean;
+  carry_in: number;
+  spent: number;
+  available: number;
+  remaining: number;
+}
+
+export interface AllowanceSummary {
+  over_count: number;
+  near_count: number;
+}
+
+export const getAllowances = async (
+  params: PageParams = {},
+): Promise<PaginatedResponse<Allowance, AllowanceSummary>> => {
+  const response = await axios.get(`${API_BASE}/budget/allowances`, { params });
+  return response.data;
+};
+
+/** Every limit, for alerts. */
+export const getAllAllowances = (): Promise<Allowance[]> => fetchAllPages(getAllowances);
+
+export const setAllowance = async (data: {
+  category: string;
+  amount: number;
+  rollover: boolean;
+}): Promise<void> => {
+  await axios.put(`${API_BASE}/budget/allowances`, data);
+};
+
+export const deleteAllowance = async (category: string): Promise<void> => {
+  await axios.delete(`${API_BASE}/budget/allowances`, { params: { category } });
+};
+
+export interface Anomaly {
+  category: string;
+  bucket: string;
+  current: number;
+  average: number;
+  pct_over: number;
+}
+
+export interface Insights {
+  month: string;
+  anomalies: Anomaly[];
+  pace: { projected: number; average: number; pct_over: number } | null;
+  history_months: number;
+}
+
+export const getInsights = async (): Promise<Insights> => {
+  const response = await axios.get(`${API_BASE}/budget/insights`);
+  return response.data;
+};
+
+/** Downloads a full backup (json) or a flat ledger (csv) through the browser. */
+export const downloadExport = async (format: "json" | "csv"): Promise<void> => {
+  const response = await axios.get(`${API_BASE}/export`, {
+    params: { format },
+    responseType: "blob",
+  });
+  const url = URL.createObjectURL(response.data as Blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `budget-${format === "json" ? "backup" : "ledger"}-${new Date().toISOString().slice(0, 10)}.${format}`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+};
+
+export interface Debt {
+  id: string;
+  name: string;
+  balance: number;
+  /** Annual interest rate in percent. */
+  apr: number;
+  min_payment: number;
+}
+
+export interface DebtSummary {
+  total_balance: number;
+  total_min_payment: number;
+}
+
+export const getDebts = async (
+  params: PageParams = {},
+): Promise<PaginatedResponse<Debt, DebtSummary>> => {
+  const response = await axios.get(`${API_BASE}/budget/debts`, { params });
+  return response.data;
+};
+
+/** Every debt, for the payoff plan. */
+export const getAllDebts = (): Promise<Debt[]> => fetchAllPages(getDebts);
+
+/** Creates a debt, or updates the one with the same name. */
+export const saveDebt = async (data: Omit<Debt, "id">): Promise<Debt> => {
+  const response = await axios.post(`${API_BASE}/budget/debts`, data);
+  return response.data;
+};
+
+export const deleteDebt = async (id: string): Promise<void> => {
+  await axios.delete(`${API_BASE}/budget/debts/${id}`);
+};
+
+export interface NetWorthPoint {
+  month: string;
+  start_date: string;
+  assets: number;
+  liabilities: number;
+  net_worth: number;
+  /** An account in a currency with no known rate was left out of assets. */
+  unconverted?: boolean;
+}
+
+export const getNetWorth = async (): Promise<NetWorthPoint[]> => {
+  const response = await axios.get(`${API_BASE}/budget/networth`);
+  return response.data;
+};
+
+export interface TagSummary {
+  tag: string;
+  total: number;
+  count: number;
+  first: string;
+  last: string;
+}
+
+export interface TagEntry {
+  id: string;
+  tag: string;
+  amount: number;
+  category: string;
+  note: string;
+  date: string;
+}
+
+export const addTagEntry = async (data: {
+  tag: string;
+  amount: number;
+  category?: string;
+  note?: string;
+  date?: string;
+}): Promise<TagEntry> => {
+  const response = await axios.post(`${API_BASE}/budget/tags`, data);
+  return response.data;
+};
+
+export const getTags = async (
+  params: PageParams = {},
+): Promise<PaginatedResponse<TagSummary, { total_amount: number }>> => {
+  const response = await axios.get(`${API_BASE}/budget/tags`, { params });
+  return response.data;
+};
+
+export const getTagEntries = async (
+  tag: string,
+  params: PageParams = {},
+): Promise<PaginatedResponse<TagEntry>> => {
+  const response = await axios.get(`${API_BASE}/budget/tags/${encodeURIComponent(tag)}`, { params });
+  return response.data;
+};
+
+export const deleteTagEntry = async (id: string): Promise<void> => {
+  await axios.delete(`${API_BASE}/budget/tags/entries/${id}`);
+};
+
+export interface CashEvent {
+  date: string;
+  name: string;
+  kind: "expense" | "income";
+  amount: number;
+  balance_after: number;
+}
+
+export interface CashFlow {
+  /** Events in the whole window; `events` holds one page of them. */
+  total: number;
+  page: number;
+  limit: number;
+  has_more: boolean;
+  from: string;
+  to: string;
+  opening_balance: number;
+  events: CashEvent[];
+  lowest_balance: number;
+  lowest_date: string;
+  shortfall: boolean;
+}
+
+export const getCashFlow = async (params: PageParams = {}): Promise<CashFlow> => {
+  const response = await axios.get(`${API_BASE}/budget/cashflow`, { params });
+  return response.data;
+};
+
+export interface RestoreResult {
+  months: number;
+  transactions: number;
+  savings: number;
+  recurring: number;
+  allowances: number;
+  tags: number;
+  debts: number;
+  skipped: number;
+}
+
+/** merge adds what is missing; replace clears this account's data first. */
+export const restoreBackup = async (
+  file: File,
+  mode: "merge" | "replace",
+): Promise<RestoreResult> => {
+  const formData = new FormData();
+  formData.append("file", file);
+  const response = await axios.post(`${API_BASE}/import/backup`, formData, {
+    params: { mode },
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return response.data;
+};
+
+export interface RateTable {
+  rates: Record<string, number>;
+  source: string;
+  rate_date: string;
+  updated_at: string;
+  /** The last refresh failed, so these rates may be old. */
+  stale: boolean;
+}
+
+export const getRates = async (refresh = false): Promise<RateTable> => {
+  const response = await axios.get(`${API_BASE}/budget/rates`, {
+    params: refresh ? { refresh: 1 } : undefined,
+  });
+  return response.data;
 };
