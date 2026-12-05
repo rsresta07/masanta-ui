@@ -2,20 +2,26 @@
 
 import { useState, useMemo } from "react";
 import Link from "next/link";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   ChevronDown,
   ChevronRight,
   History,
-  Search,
   Save,
   Plus,
   Trash2,
   ArrowUpRight,
 } from "lucide-react";
 import { AppShell } from "../../components/AppShell";
+import { SearchInput } from "../../components/SearchInput";
+import { Pagination } from "../../components/Pagination";
 import {
-  getBudgetWorkspace,
+  errorMessage,
+  getBudgetHistory,
   getXlsxPrediction,
   updateBudgetMonth,
   type BudgetMonth,
@@ -46,9 +52,30 @@ interface HistoryMonth {
 export default function HistoryPage() {
   const queryClient = useQueryClient();
 
-  const { data: workspaceData, isLoading } = useQuery({
-    queryKey: ["budget-workspace"],
-    queryFn: getBudgetWorkspace,
+  const [search, setSearch] = useState("");
+  const [bucketFilter, setBucketFilter] = useState<string>("ALL");
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState("");
+
+  const {
+    data: historyData,
+    isLoading,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery({
+    queryKey: ["budget-history", search, bucketFilter],
+    queryFn: ({ pageParam = 1 }) =>
+      getBudgetHistory({
+        page: pageParam,
+        limit: 10,
+        search,
+        bucket: bucketFilter,
+      }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage) =>
+      lastPage.has_more ? lastPage.page + 1 : undefined,
     retry: false,
   });
 
@@ -58,11 +85,6 @@ export default function HistoryPage() {
     retry: false,
   });
 
-  const [search, setSearch] = useState("");
-  const [bucketFilter, setBucketFilter] = useState<string>("ALL");
-  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
-  const [savingId, setSavingId] = useState<string | null>(null);
-
   // Per-month draft edits
   const [draftInputs, setDraftInputs] = useState<
     Record<string, { startingBalance: number; income: number; budget: number }>
@@ -71,9 +93,12 @@ export default function HistoryPage() {
     Record<string, { category: string; bucket: string; amount: string }>
   >({});
 
+  const totalRecorded = historyData?.pages[0]?.total ?? 0;
+
   const months: HistoryMonth[] = useMemo(() => {
-    const dbMonths: BudgetMonth[] = workspaceData?.months ?? [];
-    if (dbMonths.length > 0) {
+    const dbMonths: BudgetMonth[] =
+      historyData?.pages.flatMap((p) => p.items) ?? [];
+    if (dbMonths.length > 0 || search.trim() || bucketFilter !== "ALL") {
       return dbMonths.map((m) => {
         const expenses = m.expenses ?? [];
         const totalExpense = expenses.reduce((s, e) => s + e.amount, 0);
@@ -114,36 +139,24 @@ export default function HistoryPage() {
       incomes: [],
       accounts: m.accounts ?? [],
     }));
-  }, [workspaceData, xlsxData]);
+  }, [historyData, xlsxData, search, bucketFilter]);
 
   const filteredMonths = useMemo(() => {
+    if (bucketFilter === "ALL" && !search.trim()) return months;
     const q = search.trim().toLowerCase();
-    return months
-      .map((m) => {
-        const matchingExpenses = m.expenses.filter((e) => {
-          const matchesBucket =
-            bucketFilter === "ALL" || e.bucket === bucketFilter;
-          const matchesQuery =
-            !q ||
-            m.name.toLowerCase().includes(q) ||
-            e.category.toLowerCase().includes(q) ||
-            e.bucket.toLowerCase().includes(q);
-          return matchesBucket && matchesQuery;
-        });
-
-        const monthMatchesName = !q || m.name.toLowerCase().includes(q);
-        if (bucketFilter === "ALL" && monthMatchesName && !q) {
-          return m;
-        }
-        if (matchingExpenses.length === 0 && !monthMatchesName) {
-          return null;
-        }
-        return {
-          ...m,
-          expenses: matchingExpenses,
-        };
-      })
-      .filter((m): m is HistoryMonth => m !== null);
+    return months.map((m) => ({
+      ...m,
+      expenses: m.expenses.filter((e) => {
+        const matchesBucket =
+          bucketFilter === "ALL" || e.bucket === bucketFilter;
+        const matchesQuery =
+          !q ||
+          m.name.toLowerCase().includes(q) ||
+          e.category.toLowerCase().includes(q) ||
+          e.bucket.toLowerCase().includes(q);
+        return matchesBucket && matchesQuery;
+      }),
+    }));
   }, [months, search, bucketFilter]);
 
   const { totalIncome, totalExpense } = useMemo(
@@ -169,6 +182,7 @@ export default function HistoryPage() {
     if (!month.isDbMonth) return;
     const draft = draftInputs[month.id];
     setSavingId(month.id);
+    setSaveError("");
     try {
       await updateBudgetMonth(month.id, {
         starting_balance: draft?.startingBalance ?? month.startingBalance,
@@ -182,9 +196,12 @@ export default function HistoryPage() {
         accounts: month.accounts,
       });
       await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["budget-history"] }),
         queryClient.invalidateQueries({ queryKey: ["budget-workspace"] }),
         queryClient.invalidateQueries({ queryKey: ["xlsx-prediction"] }),
       ]);
+    } catch (e) {
+      setSaveError(errorMessage(e, "Could not save. Your change was not applied."));
     } finally {
       setSavingId(null);
     }
@@ -222,12 +239,17 @@ export default function HistoryPage() {
       subtitle="All past Nepali months and their editable expense records"
     >
       <div className="space-y-8">
+        {saveError && (
+          <p role="alert" className="text-sm text-destructive">
+            {saveError}
+          </p>
+        )}
         {/* Summary Strip */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-6 pb-6 border-b border-border">
           <div>
             <p className="text-xs text-muted-foreground">Months Recorded</p>
             <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-foreground mt-1">
-              {months.length}
+              {totalRecorded || months.length}
             </p>
           </div>
           <div>
@@ -258,16 +280,11 @@ export default function HistoryPage() {
 
         {/* Search & Bucket Filter */}
         <section className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
-            <Search className="size-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Search month or expense category..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full h-11 lg:h-9 pl-9 pr-3 rounded-md bg-background border border-input text-base lg:text-sm"
-            />
-          </div>
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+            placeholder="Search month or expense category..."
+          />
           <select
             value={bucketFilter}
             onChange={(e) => setBucketFilter(e.target.value)}
@@ -574,6 +591,16 @@ export default function HistoryPage() {
                 </section>
               );
             })}
+
+            <Pagination
+              mode="infinite"
+              hasMore={!!hasNextPage}
+              isFetchingNextPage={isFetchingNextPage}
+              onLoadMore={() => fetchNextPage()}
+              loadedCount={months.length}
+              totalCount={totalRecorded || months.length}
+              itemLabel="months"
+            />
           </div>
         )}
       </div>
