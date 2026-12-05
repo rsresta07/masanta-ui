@@ -1,5 +1,6 @@
 "use client";
 
+import { splitExpenses } from "../../lib/money";
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -150,26 +151,32 @@ export default function ChartsPage() {
       ? workspaceData?.prediction
       : (xlsxData?.prediction ?? workspaceData?.prediction);
 
+  // Future You is money set aside, so it is "Saved", never part of "Expense".
   const monthlyChartData = useMemo(() => {
     if (months.length > 0) {
       return [...months].reverse().map((m) => {
-        const expense = (m.expenses ?? []).reduce((s, e) => s + e.amount, 0);
+        const { spent, saved } = splitExpenses(m.expenses ?? []);
         return {
           name: m.name,
           Income: m.total_net_income,
-          Expense: expense,
+          Expense: spent,
+          Saved: saved,
           Budget: m.budget,
-          NetMargin: m.total_net_income - expense,
+          NetMargin: m.total_net_income - spent,
         };
       });
     }
-    return [...(xlsxData?.workbook?.months ?? [])].reverse().map((m) => ({
-      name: m.month,
-      Income: m.total_net_income,
-      Expense: m.total_expense,
-      Budget: m.budget,
-      NetMargin: m.total_net_income - m.total_expense,
-    }));
+    return [...(xlsxData?.workbook?.months ?? [])].reverse().map((m) => {
+      const { spent, saved } = splitExpenses(m.expenses ?? []);
+      return {
+        name: m.month,
+        Income: m.total_net_income,
+        Expense: spent,
+        Saved: saved,
+        Budget: m.budget,
+        NetMargin: m.total_net_income - spent,
+      };
+    });
   }, [months, xlsxData]);
 
   const bucketPctHistoryData = useMemo(() => {
@@ -179,20 +186,24 @@ export default function ChartsPage() {
       fundGoal: number,
       funGoal: number,
       futureGoal: number,
+      pool: number,
     ) => {
-      const total = expenses.reduce((s, e) => s + e.amount, 0);
       const sumBucket = (b: string) =>
         expenses.filter((e) => e.bucket === b).reduce((s, e) => s + e.amount, 0);
-      const pct = (val: number) =>
-        total > 0 ? Math.round((val / total) * 1000) / 10 : 0;
+      // Future You is judged against all the money (income + carry-over); Fundamentals and
+      // Fun against the spending they share, so their goals are the ratio of the two percentages.
+      const spendSum = fundGoal + funGoal;
+      const spend = sumBucket("Fundamentals") + sumBucket("Fun Bucket");
+      const pct = (val: number, base: number) =>
+        base > 0 ? Math.round((val / base) * 1000) / 10 : 0;
       return {
         name,
-        "Fund. Goal": fundGoal,
-        "Fund. Actual": pct(sumBucket("Fundamentals")),
-        "Fun Goal": funGoal,
-        "Fun Actual": pct(sumBucket("Fun Bucket")),
+        "Fund. Goal": spendSum > 0 ? Math.round((fundGoal / spendSum) * 1000) / 10 : 0,
+        "Fund. Actual": pct(sumBucket("Fundamentals"), spend),
+        "Fun Goal": spendSum > 0 ? Math.round((funGoal / spendSum) * 1000) / 10 : 0,
+        "Fun Actual": pct(sumBucket("Fun Bucket"), spend),
         "Future Goal": futureGoal,
-        "Future Actual": pct(sumBucket("Future You")),
+        "Future Actual": pct(sumBucket("Future You"), pool),
       };
     };
 
@@ -206,12 +217,13 @@ export default function ChartsPage() {
             m.goal_fundamentals_pct,
             m.goal_fun_pct,
             m.goal_future_pct,
+            m.starting_balance + m.total_net_income,
           ),
         );
     }
     return [...(xlsxData?.workbook?.months ?? [])]
       .reverse()
-      .map((m) => calcRow(m.month, m.expenses ?? [], 40, 40, 20));
+      .map((m) => calcRow(m.month, m.expenses ?? [], 40, 40, 20, m.starting_balance + m.total_net_income));
   }, [months, xlsxData]);
 
   const bucketPieData = useMemo(() => {
@@ -224,8 +236,16 @@ export default function ChartsPage() {
     (activeMonth.expenses ?? []).forEach((e) => {
       totals[e.bucket] = (totals[e.bucket] || 0) + e.amount;
     });
-    return BUCKETS.map((b) => ({ name: b, value: totals[b] || 0 }));
+    // Future You is savings, not spending, so the pie shows only what was spent.
+    return BUCKETS.filter((b) => b !== "Future You").map((b) => ({
+      name: b,
+      value: totals[b] || 0,
+    }));
   }, [activeMonth]);
+
+  const savedThisMonth = (activeMonth?.expenses ?? [])
+    .filter((e) => e.bucket === "Future You")
+    .reduce((sum, e) => sum + e.amount, 0);
 
   const bucketHistoryData = useMemo(() => {
     const bucketSum = (
@@ -320,7 +340,7 @@ export default function ChartsPage() {
         <div className="rounded-lg bg-card text-card-foreground border border-border shadow-sm p-3.5 sm:p-5 overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h2 className="text-base font-medium">
-              Monthly Income vs Expense vs Budget
+              Monthly Income vs Spending vs Saved vs Budget
             </h2>
             <ChartModeToggle
               mode={chartModes.monthly}
@@ -372,6 +392,11 @@ export default function ChartsPage() {
                       radius={[4, 4, 0, 0]}
                     />
                     <Bar
+                      dataKey="Saved"
+                      fill="var(--chart-4)"
+                      radius={[4, 4, 0, 0]}
+                    />
+                    <Bar
                       dataKey="Budget"
                       fill="var(--chart-2)"
                       radius={[4, 4, 0, 0]}
@@ -420,6 +445,13 @@ export default function ChartsPage() {
                     />
                     <Line
                       type="monotone"
+                      dataKey="Saved"
+                      stroke="var(--chart-4)"
+                      strokeWidth={2}
+                      dot={{ r: 3 }}
+                    />
+                    <Line
+                      type="monotone"
                       dataKey="Budget"
                       stroke="var(--chart-2)"
                       strokeWidth={2}
@@ -436,7 +468,7 @@ export default function ChartsPage() {
         <div className="rounded-lg bg-card text-card-foreground border border-border shadow-sm p-3.5 sm:p-5 overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h2 className="text-base font-medium">
-              Net Income, Total Expense &amp; Net Margin
+              Income, Spending &amp; What Is Left
             </h2>
             <ChartModeToggle
               mode={chartModes.netMargin}
@@ -479,20 +511,20 @@ export default function ChartsPage() {
                     <Legend wrapperStyle={{ fontSize: "12px" }} />
                     <Bar
                       dataKey="Income"
-                      name="Net Income"
+                      name="Income"
                       fill="var(--chart-1)"
                       radius={[4, 4, 0, 0]}
                     />
                     <Bar
                       dataKey="Expense"
-                      name="Total Expense"
+                      name="Spending"
                       fill="var(--chart-3)"
                       radius={[4, 4, 0, 0]}
                     />
                     <Line
                       type="monotone"
                       dataKey="NetMargin"
-                      name="Net Margin"
+                      name="Left after spending"
                       stroke="var(--chart-4)"
                       strokeWidth={2.5}
                       dot={{ r: 3 }}
@@ -528,7 +560,7 @@ export default function ChartsPage() {
                     <Line
                       type="monotone"
                       dataKey="Income"
-                      name="Net Income"
+                      name="Income"
                       stroke="var(--chart-1)"
                       strokeWidth={2}
                       dot={{ r: 3 }}
@@ -536,7 +568,7 @@ export default function ChartsPage() {
                     <Line
                       type="monotone"
                       dataKey="Expense"
-                      name="Total Expense"
+                      name="Spending"
                       stroke="var(--chart-3)"
                       strokeWidth={2}
                       dot={{ r: 3 }}
@@ -544,7 +576,7 @@ export default function ChartsPage() {
                     <Line
                       type="monotone"
                       dataKey="NetMargin"
-                      name="Net Margin"
+                      name="Left after spending"
                       stroke="var(--chart-4)"
                       strokeWidth={2}
                       dot={{ r: 3 }}
@@ -562,6 +594,10 @@ export default function ChartsPage() {
             <h2 className="text-base font-medium">
               Bucket Goal % vs Actual % Across Months
             </h2>
+            <p className="basis-full text-xs text-muted-foreground -mt-1">
+              Future You is measured against income plus carry-over. Fundamentals and Fun
+              are measured against the spending they share.
+            </p>
             <ChartModeToggle
               mode={chartModes.bucketPct}
               onChange={(m) => setModeFor("bucketPct", m)}
@@ -915,9 +951,15 @@ export default function ChartsPage() {
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
           <div className="rounded-lg bg-card text-card-foreground border border-border shadow-sm p-3.5 sm:p-5 overflow-hidden">
             <h2 className="text-base font-medium mb-4">
-              Bucket Distribution {activeMonth ? `(${activeMonth.name})` : ""}
+              Spending Split {activeMonth ? `(${activeMonth.name})` : ""}
             </h2>
             <ExpenseChart data={bucketPieData} />
+            <p className="mt-3 text-xs text-muted-foreground">
+              Saved in Future You (not spending):{" "}
+              <span className="font-mono tabular-nums text-foreground">
+                {formatNPR(savedThisMonth)}
+              </span>
+            </p>
           </div>
 
           <div className="rounded-lg bg-card text-card-foreground border border-border shadow-sm p-3.5 sm:p-5 overflow-hidden">

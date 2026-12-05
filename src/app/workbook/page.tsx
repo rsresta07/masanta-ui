@@ -1,5 +1,7 @@
 "use client";
 
+import { splitExpenses } from "../../lib/money";
+import { bucketTargets } from "../../lib/buckets";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -114,15 +116,15 @@ export default function WorkbookPage() {
   const expenses = useMemo(() => activeMonth?.expenses ?? [], [activeMonth]);
   const incomes = useMemo(() => activeMonth?.incomes ?? [], [activeMonth]);
 
-  const totalExpense = useMemo(
-    () => expenses.reduce((s, e) => s + e.amount, 0),
+  const { spent: totalExpense, saved: totalSaved } = useMemo(
+    () => splitExpenses(expenses),
     [expenses],
   );
   const incomeTotal = incomes.length
     ? incomes.reduce((s, i) => s + i.amount, 0)
     : (activeMonth?.total_net_income ?? 0);
   const startingBalance = activeMonth?.starting_balance ?? 0;
-  const left = startingBalance + incomeTotal - totalExpense;
+  const left = startingBalance + incomeTotal - totalExpense - totalSaved;
 
   // Category -> most-used bucket, so typing "Groceries" picks "Fundamentals" on its own.
   const knownCategories = useMemo(() => {
@@ -164,14 +166,7 @@ export default function WorkbookPage() {
 
   const bucketStats = useMemo(() => {
     if (!activeMonth) return [];
-    return BUCKETS.map((bucket) => {
-      const goalPct =
-        bucket === "Fundamentals"
-          ? activeMonth.goal_fundamentals_pct
-          : bucket === "Fun Bucket"
-            ? activeMonth.goal_fun_pct
-            : activeMonth.goal_future_pct;
-      const target = (activeMonth.budget * goalPct) / 100;
+    return bucketTargets(activeMonth).map(({ bucket, target }) => {
       const spent = expenses
         .filter((e) => e.bucket === bucket)
         .reduce((s, e) => s + e.amount, 0);
@@ -519,7 +514,7 @@ export default function WorkbookPage() {
         <div className="space-y-8">
           {/* Overview */}
           <section className="space-y-4 pb-6 border-b border-border">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-6">
               <div>
                 <p className="text-xs text-muted-foreground">
                   {previousMonth ? "Carried over" : "Starting balance"}
@@ -538,6 +533,12 @@ export default function WorkbookPage() {
                 <p className="text-xs text-muted-foreground">Spent</p>
                 <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-foreground mt-1">
                   {formatNPR(totalExpense)}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Saved (Future You)</p>
+                <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-primary mt-1">
+                  {formatNPR(totalSaved)}
                 </p>
               </div>
               <div>
@@ -721,19 +722,14 @@ export default function WorkbookPage() {
               </h2>
               <p className="text-xs text-muted-foreground mt-0.5">
                 {activeMonth.budget > 0
-                  ? "Change the split in Settings."
+                  ? "Future You is a share of income plus carry-over. Fundamentals and Fun split your budget. Change the split in Settings."
                   : "Set a monthly budget under “Correct balance & budget” to see targets."}
               </p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {BUCKETS.map((bucket) => {
-                const goalPct =
-                  bucket === "Fundamentals"
-                    ? activeMonth.goal_fundamentals_pct
-                    : bucket === "Fun Bucket"
-                      ? activeMonth.goal_fun_pct
-                      : activeMonth.goal_future_pct;
-                const targetAmt = (activeMonth.budget * goalPct) / 100;
+              {bucketTargets(activeMonth).map((bt) => {
+                const bucket = bt.bucket;
+                const targetAmt = bt.target;
                 const spentAmt = expenses
                   .filter((e) => e.bucket === bucket)
                   .reduce((s, e) => s + e.amount, 0);
@@ -745,7 +741,7 @@ export default function WorkbookPage() {
                   <div key={bucket} className="space-y-1.5">
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="text-sm font-medium text-foreground">
-                        {bucket} ({goalPct}%)
+                        {bucket} ({bt.pct}%)
                       </span>
                       <span className="text-xs font-mono tabular-nums text-muted-foreground">
                         {formatNPR(spentAmt)} / {formatNPR(targetAmt)}

@@ -1,5 +1,6 @@
 "use client";
 
+import { bucketTargets } from "../lib/buckets";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -48,6 +49,13 @@ export default function PredictionPage() {
   const pred = hasTrackedData
     ? workspaceData?.prediction
     : (xlsxData?.prediction ?? workspaceData?.prediction);
+  // Future You is money set aside, so it is listed apart from the spending forecast.
+  const spendCategories = (pred?.category_predictions ?? []).filter(
+    (c) => c.bucket !== "Future You",
+  );
+  const savingCategories = (pred?.category_predictions ?? []).filter(
+    (c) => c.bucket === "Future You",
+  );
   const activeGoals = pickCurrentMonth(workspaceData?.months ?? []);
   const goalPctFor = (bucket: string, fallback: number) => {
     if (!activeGoals) return fallback;
@@ -130,6 +138,18 @@ export default function PredictionPage() {
                 <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-foreground mt-1">
                   {formatNPR(pred.predicted_total_expense)}
                 </p>
+                {(pred.high_total_expense ?? 0) > 0 && (
+                  <p className="text-[11px] text-muted-foreground mt-1">
+                    Likely{" "}
+                    <span className="font-mono tabular-nums">
+                      {formatNPR(pred.low_total_expense ?? 0)} to{" "}
+                      {formatNPR(pred.high_total_expense ?? 0)}
+                    </span>
+                    {typeof pred.accuracy_pct === "number"
+                      ? ` · past forecasts ${Math.round(pred.accuracy_pct)}% accurate`
+                      : " · too few months to measure accuracy"}
+                  </p>
+                )}
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">
@@ -152,6 +172,9 @@ export default function PredictionPage() {
                 >
                   {formatNPR(pred.projected_savings)}
                 </p>
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  Typical income minus Fundamentals and Fun. Future You is what you set aside.
+                </p>
               </div>
             </section>
 
@@ -163,8 +186,8 @@ export default function PredictionPage() {
                 </h2>
                 <p className="text-xs text-muted-foreground mt-0.5">
                   {activeGoals
-                    ? `This month (${activeGoals.name}) actual vs target • Next month (${pred.next_month}) forecast`
-                    : `Target split vs predicted ${pred.next_month} spend`}
+                    ? `Future You is a share of income plus carry-over; Fundamentals and Fun split the budget. This month (${activeGoals.name}) actual vs target • Next month (${pred.next_month}) forecast`
+                    : `Target shares of your income vs predicted ${pred.next_month}`}
                 </p>
               </div>
 
@@ -176,11 +199,29 @@ export default function PredictionPage() {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   {(pred.bucket_breakdown ?? []).map((b) => {
                     const goalPct = goalPctFor(b.bucket, b.recommended_pct);
-                    const predTargetAmt =
-                      (pred.recommended_budget * goalPct) / 100;
+                    // Future You is a share of all the money (income + carry-over). Fundamentals and
+                    // Fun split the spending budget between them in the ratio of their percentages.
+                    const isSaving = b.bucket === "Future You";
+                    const spendPctSum =
+                      goalPctFor("Fundamentals", 40) + goalPctFor("Fun Bucket", 40);
+                    const spendShare =
+                      spendPctSum > 0 ? goalPct / spendPctSum : 0;
+                    const typicalIncome = pred.average_monthly_income;
+                    const predTargetAmt = isSaving
+                      ? (typicalIncome * goalPct) / 100
+                      : (pred.recommended_budget * spendShare);
                     const curTargetAmt = activeGoals
-                      ? (activeGoals.budget * goalPct) / 100
+                      ? (bucketTargets(activeGoals).find((x) => x.bucket === b.bucket)
+                          ?.target ?? 0)
                       : predTargetAmt;
+                    const spendForecast = (pred.bucket_breakdown ?? [])
+                      .filter((x) => x.bucket !== "Future You")
+                      .reduce((sum, x) => sum + x.predicted_amount, 0);
+                    const predShare = isSaving
+                      ? b.predicted_pct
+                      : spendForecast > 0
+                        ? Math.round((b.predicted_amount / spendForecast) * 10000) / 100
+                        : 0;
                     const curSpentAmt = activeGoals
                       ? (activeGoals.expenses ?? [])
                           .filter((e) => e.bucket === b.bucket)
@@ -192,16 +233,21 @@ export default function PredictionPage() {
                             100,
                             Math.round((curSpentAmt / curTargetAmt) * 100),
                           )
-                        : Math.min(100, b.predicted_pct);
+                        : Math.min(100, predShare);
 
                     return (
                       <div key={b.bucket} className="space-y-2">
                         <div className="flex items-baseline justify-between gap-2">
                           <span className="text-sm font-medium text-foreground">
                             {b.bucket} ({goalPct}%)
+                            <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                              {isSaving
+                                ? "of income"
+                                : `${Math.round(spendShare * 100)}% of budget`}
+                            </span>
                           </span>
                           <span className="text-xs text-muted-foreground tabular-nums">
-                            Pred {b.predicted_pct}%
+                            Pred {predShare}% of {isSaving ? "income" : "budget"}
                           </span>
                         </div>
 
@@ -250,7 +296,7 @@ export default function PredictionPage() {
             <section className="space-y-3">
               <div>
                 <h2 className="text-base font-bold text-foreground">
-                  Category Expense Forecast ({pred.next_month})
+                  Spending Forecast ({pred.next_month})
                 </h2>
                 <p className="text-xs text-muted-foreground mt-0.5">
                   Next-month forecast for {pred.next_month} • Weighted moving
@@ -258,7 +304,7 @@ export default function PredictionPage() {
                 </p>
               </div>
 
-              {(pred.category_predictions ?? []).length === 0 ? (
+              {spendCategories.length === 0 ? (
                 <p className="text-sm text-muted-foreground py-3">
                   No category predictions yet.
                 </p>
@@ -266,8 +312,8 @@ export default function PredictionPage() {
                 <>
                   <div className="divide-y divide-border">
                     {(showAllCategories
-                      ? (pred.category_predictions ?? [])
-                      : (pred.category_predictions ?? []).slice(0, 5)
+                      ? spendCategories
+                      : spendCategories.slice(0, 5)
                     ).map((cat) => (
                       <div
                         key={`${cat.bucket}-${cat.category}`}
@@ -291,6 +337,14 @@ export default function PredictionPage() {
                               {formatNPR(cat.last_month_amount)} /{" "}
                               {formatNPR(cat.average_amount)}
                             </p>
+                            {cat.confidence && (
+                              <p
+                                className="text-[11px] text-muted-foreground"
+                                title={`Forecast by ${cat.method ?? "recent average"}. Likely ${formatNPR(cat.low ?? 0)} to ${formatNPR(cat.high ?? 0)}.`}
+                              >
+                                {cat.confidence} confidence
+                              </p>
+                            )}
                           </div>
 
                           <div className="flex items-center gap-2">
@@ -311,7 +365,7 @@ export default function PredictionPage() {
                       </div>
                     ))}
                   </div>
-                  {(pred.category_predictions ?? []).length > 5 && (
+                  {spendCategories.length > 5 && (
                     <button
                       type="button"
                       onClick={() => setShowAllCategories((s) => !s)}
@@ -319,12 +373,50 @@ export default function PredictionPage() {
                     >
                       {showAllCategories
                         ? "Show less"
-                        : `See more (${(pred.category_predictions ?? []).length - 5} more)`}
+                        : `See more (${spendCategories.length - 5} more)`}
                     </button>
                   )}
                 </>
               )}
             </section>
+
+            {savingCategories.length > 0 && (
+              <section className="space-y-3 pt-6 border-t border-border">
+                <div>
+                  <h2 className="text-base font-bold text-foreground">
+                    Set aside for savings ({pred.next_month})
+                  </h2>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Your Future You deposits. They are saved, not spent, so they
+                    are not in Predicted Expense.
+                  </p>
+                </div>
+                <div className="divide-y divide-border">
+                  {savingCategories.map((cat) => (
+                    <div
+                      key={`${cat.bucket}-${cat.category}`}
+                      className="flex items-center justify-between py-2.5 gap-3 text-sm"
+                    >
+                      <span className="font-medium text-foreground min-w-0 truncate">
+                        {cat.category}
+                      </span>
+                      <span className="flex items-baseline gap-3 shrink-0">
+                        <span className="text-xs font-mono tabular-nums text-muted-foreground">
+                          last {formatNPR(cat.last_month_amount)}
+                        </span>
+                        <span className="font-mono tabular-nums font-bold text-primary">
+                          {formatNPR(cat.predicted_amount)}
+                        </span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Total {formatNPR(pred.predicted_savings ?? 0)} a month at your
+                  recent pace.
+                </p>
+              </section>
+            )}
           </>
         ) : (
           <div className="py-12 space-y-3">

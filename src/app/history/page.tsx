@@ -1,5 +1,6 @@
 "use client";
 
+import { splitExpenses } from "../../lib/money";
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import {
@@ -43,6 +44,7 @@ interface HistoryMonth {
   goalFunPct: number;
   goalFuturePct: number;
   totalExpense: number;
+  totalSaved: number;
   remaining: number;
   expenses: { category: string; bucket: string; amount: number }[];
   incomes: { source: string; amount: number }[];
@@ -101,7 +103,7 @@ export default function HistoryPage() {
     if (dbMonths.length > 0 || search.trim() || bucketFilter !== "ALL") {
       return dbMonths.map((m) => {
         const expenses = m.expenses ?? [];
-        const totalExpense = expenses.reduce((s, e) => s + e.amount, 0);
+        const { spent: totalExpense, saved: totalSaved } = splitExpenses(expenses);
         return {
           id: m.id,
           isDbMonth: true,
@@ -114,7 +116,8 @@ export default function HistoryPage() {
           goalFunPct: m.goal_fun_pct,
           goalFuturePct: m.goal_future_pct,
           totalExpense,
-          remaining: m.total_net_income - totalExpense,
+          totalSaved,
+          remaining: m.starting_balance + m.total_net_income - totalExpense - totalSaved,
           expenses,
           incomes: m.incomes ?? [],
           accounts: m.accounts ?? [],
@@ -133,8 +136,11 @@ export default function HistoryPage() {
       goalFundamentalsPct: 40,
       goalFunPct: 40,
       goalFuturePct: 20,
-      totalExpense: m.total_expense,
-      remaining: m.remaining,
+      ...(() => {
+        const { spent, saved } = splitExpenses(m.expenses ?? []);
+        return { totalExpense: spent, totalSaved: saved };
+      })(),
+      remaining: m.starting_balance + m.total_net_income - splitExpenses(m.expenses ?? []).spent - splitExpenses(m.expenses ?? []).saved,
       expenses: m.expenses ?? [],
       incomes: [],
       accounts: m.accounts ?? [],
@@ -159,14 +165,15 @@ export default function HistoryPage() {
     }));
   }, [months, search, bucketFilter]);
 
-  const { totalIncome, totalExpense } = useMemo(
+  const { totalIncome, totalExpense, totalSaved } = useMemo(
     () =>
       months.reduce(
         (acc, m) => ({
           totalIncome: acc.totalIncome + m.income,
           totalExpense: acc.totalExpense + m.totalExpense,
+          totalSaved: acc.totalSaved + m.totalSaved,
         }),
-        { totalIncome: 0, totalExpense: 0 },
+        { totalIncome: 0, totalExpense: 0, totalSaved: 0 },
       ),
     [months],
   );
@@ -245,7 +252,7 @@ export default function HistoryPage() {
           </p>
         )}
         {/* Summary Strip */}
-        <section className="grid grid-cols-2 lg:grid-cols-4 gap-6 pb-6 border-b border-border">
+        <section className="grid grid-cols-2 lg:grid-cols-5 gap-6 pb-6 border-b border-border">
           <div>
             <p className="text-xs text-muted-foreground">Months Recorded</p>
             <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-foreground mt-1">
@@ -259,21 +266,27 @@ export default function HistoryPage() {
             </p>
           </div>
           <div>
-            <p className="text-xs text-muted-foreground">Total Expenses</p>
+            <p className="text-xs text-muted-foreground">Total Spending</p>
             <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-foreground mt-1">
               {formatNPR(totalExpense)}
             </p>
           </div>
           <div>
-            <p className="text-xs text-muted-foreground">Net Saved</p>
+            <p className="text-xs text-muted-foreground">Saved (Future You)</p>
+            <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-primary mt-1">
+              {formatNPR(totalSaved)}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">Left over</p>
             <p
               className={`text-xl lg:text-2xl font-mono tabular-nums font-bold mt-1 ${
-                totalIncome - totalExpense >= 0
+                totalIncome - totalExpense - totalSaved >= 0
                   ? "text-primary"
                   : "text-destructive"
               }`}
             >
-              {formatNPR(totalIncome - totalExpense)}
+              {formatNPR(totalIncome - totalExpense - totalSaved)}
             </p>
           </div>
         </section>
@@ -354,7 +367,7 @@ export default function HistoryPage() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 lg:gap-6 text-xs pl-6 lg:pl-0">
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 lg:gap-6 text-xs pl-6 lg:pl-0">
                       <div>
                         <p className="text-muted-foreground">Income</p>
                         <p className="font-mono tabular-nums font-medium text-primary">
@@ -368,13 +381,19 @@ export default function HistoryPage() {
                         </p>
                       </div>
                       <div>
-                        <p className="text-muted-foreground">Expense</p>
+                        <p className="text-muted-foreground">Spent</p>
                         <p className="font-mono tabular-nums font-bold text-foreground">
                           {formatNPR(month.totalExpense)}
                         </p>
                       </div>
                       <div>
-                        <p className="text-muted-foreground">Remaining</p>
+                        <p className="text-muted-foreground">Saved</p>
+                        <p className="font-mono tabular-nums font-medium text-primary">
+                          {formatNPR(month.totalSaved)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">Left</p>
                         <p
                           className={`font-mono tabular-nums font-bold ${
                             month.remaining >= 0
