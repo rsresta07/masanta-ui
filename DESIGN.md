@@ -129,7 +129,7 @@ Shadows use the scale `--shadow-2xs` → `--shadow-2xl`:
 | Monetary amounts | `font-mono tabular-nums` prefixed with `NPR` |
 | Bucket percentages | Inline progress bar `h-1.5 rounded-full bg-muted` / `bg-primary` fill |
 | Savings progress | Named bar: `name · collected / target (pct%)` |
-| Month date range | `15 MMM YYYY → 14 MMM YYYY` |
+| Month date range | `D MMM YYYY → D MMM YYYY` (real Nepali month, e.g. `17 Nov 2026 → 15 Dec 2026`) plus `N-day month · M days left` |
 | Trend indicator | `TrendingUp` (rose) / `TrendingDown` (primary) / `Minus` (muted) from `lucide-react` |
 | Bank balances | Grid of `account / amount` pairs, total shown as a header badge |
 

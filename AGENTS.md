@@ -37,7 +37,7 @@ The system mirrors the `Budget Tracking.xlsx` workbook structure:
 
 | Concept | Description |
 |---|---|
-| **Nepali Month** | User-created period spanning 15th of an English month → 14th of the next |
+| **Nepali Month** | A real Bikram Sambat month (29–32 days, e.g. `Mangsir 2083` = 17 Nov → 15 Dec 2026). Created automatically by the API; the user never types names or dates. Starting balance and account balances carry over from the previous month and can be corrected in the UI |
 | **Bucket** | One of `Fundamentals` (40%), `Fun Bucket` (40%), `Future You` (20%) |
 | **Category Expense** | A named expense belonging to a bucket within a month |
 | **Bank / Wallet Balance** | Per-account balances (`Cash`, `eSewa`, `LSL`, `PCBL`, `Khalti`, `GFIL`) |
@@ -54,7 +54,9 @@ The system mirrors the `Budget Tracking.xlsx` workbook structure:
 | `/transactions` | GET/POST/DELETE | Legacy per-transaction CRUD |
 | `/transactions/bulk` | POST | Bulk CSV import |
 | `/budget/months` | GET | Full workspace: months + plan + prediction |
-| `/budget/months` | POST | Create a new Nepali month (15th→14th) |
+| `/budget/months` | POST | Add a Nepali month (`bs_year` + `bs_month` 1–12, both optional; default = month after the latest). Name/dates come from the BS calendar |
+| `/budget/calendar` | GET | Selectable Nepali months (18 back → next month) with `exists` flag |
+| `/budget/months/:id/carry-over` | POST | Reset a month's starting balance to the previous month's closing balance |
 | `/budget/months/:id` | PUT | Update income, budget, expenses, accounts |
 | `/budget/import-xlsx` | POST | Import `Budget Tracking.xlsx` into DB |
 | `/xlsx/predict` | GET | Parse workspace xlsx and return prediction |
