@@ -7,7 +7,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   TrendingUp,
   CalendarRange,
-  Landmark,
   Receipt,
   Target,
   BarChart3,
@@ -24,12 +23,12 @@ import {
 import { clsx } from "clsx";
 import { getMe, logoutUser } from "../api";
 import { Login } from "./Login";
+import { QuickActionFab } from "./QuickActionFab";
 
 const DESKTOP_NAV_ITEMS = [
   { href: "/", label: "Prediction", icon: TrendingUp },
   { href: "/workbook", label: "Workbook", icon: CalendarRange },
   { href: "/history", label: "History", icon: History },
-  { href: "/accounts", label: "Accounts", icon: Landmark },
   { href: "/transactions", label: "Transactions", icon: Receipt },
   { href: "/categories", label: "Categories", icon: Tags },
   { href: "/savings", label: "Savings", icon: Target },
@@ -288,6 +287,8 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
           );
         })}
       </nav>
+
+      <QuickActionFab />
     </div>
   );
 }
