@@ -28,7 +28,7 @@ export function CashFlowView() {
       <p className="text-sm text-muted-foreground">
         Nothing is scheduled yet. Add your salary, rent and subscriptions under{" "}
         <Link href="/settings?tab=recurring" className="text-primary underline underline-offset-2">
-          Settings → Recurring
+          Settings → Bills & income
         </Link>{" "}
         and they will appear here on their due dates.
       </p>

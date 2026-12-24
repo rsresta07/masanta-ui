@@ -1,5 +1,6 @@
 "use client";
 
+import { Card } from "../Card";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getBudgetWorkspace, pickCurrentMonth } from "../../api";
@@ -67,7 +68,7 @@ export function WhatIfView() {
         goal gets done if that money goes into it. Nothing here changes your real budget.
       </p>
 
-      <section className="space-y-1 divide-y divide-border">
+      <Card className="space-y-1 divide-y divide-border">
         {spending.map((c) => {
           const cut = cuts[c.category] ?? 0;
           return (
@@ -104,9 +105,9 @@ export function WhatIfView() {
             </div>
           );
         })}
-      </section>
+      </Card>
 
-      <section className="space-y-3">
+      <Card className="space-y-3">
         <p className="text-sm text-foreground">
           That frees up{" "}
           <span className="font-mono tabular-nums font-bold text-primary">{formatNPR(freed)}</span> a month
@@ -172,7 +173,7 @@ export function WhatIfView() {
             )}
           </div>
         )}
-      </section>
+      </Card>
     </div>
   );
 }

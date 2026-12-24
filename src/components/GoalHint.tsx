@@ -5,7 +5,7 @@ import { fetchAllPages, getSavingsPlans } from "../api";
 import { formatNPR } from "../lib/format";
 import { SAVINGS_BUCKET } from "../lib/money";
 
-/** Shown under a Future You entry: it is saved, not spent, and may feed a savings goal. */
+/** Shown under a savings entry: it is saved, not spent, and may feed a savings goal. */
 export function GoalHint({ bucket, category }: { bucket: string; category: string }) {
   const isSaving = bucket === SAVINGS_BUCKET;
   const { data: goals = [] } = useQuery({

@@ -84,7 +84,7 @@ export function Pagination(props: PaginationProps) {
               type="button"
               onClick={props.onLoadMore}
               disabled={props.isFetchingNextPage}
-              className="flex items-center gap-1.5 h-9 px-3.5 rounded-md bg-secondary text-secondary-foreground text-xs font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+              className="flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-secondary text-secondary-foreground text-xs font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
             >
               {props.isFetchingNextPage && (
                 <Loader2 className="size-3.5 animate-spin" />

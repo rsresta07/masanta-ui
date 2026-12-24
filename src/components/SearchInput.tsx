@@ -27,7 +27,7 @@ export function SearchInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={ariaLabel ?? placeholder}
-        className="w-full h-11 lg:h-9 pl-9 pr-9 rounded-md bg-background border border-input text-base lg:text-sm text-foreground placeholder:text-muted-foreground"
+        className="w-full h-11 lg:h-10 pl-9 pr-9 rounded-full bg-card border border-input text-base lg:text-sm text-foreground placeholder:text-muted-foreground"
       />
       {value && (
         <button

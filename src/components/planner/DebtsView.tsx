@@ -1,5 +1,6 @@
 "use client";
 
+import { Card } from "../Card";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pagination } from "../Pagination";
@@ -118,7 +119,7 @@ export function DebtsView() {
 
   return (
     <div className="space-y-8">
-      <section className="space-y-3">
+      <Card className="space-y-3">
         <p className="text-sm text-muted-foreground max-w-2xl">
           List what you owe. Saving a debt with the same name updates it, and each update is
           remembered so your net worth chart shows the debt falling.
@@ -169,7 +170,7 @@ export function DebtsView() {
             {error}
           </p>
         )}
-      </section>
+      </Card>
 
       {isLoading ? (
         <div className="h-24 rounded-md bg-muted animate-pulse" />
@@ -219,7 +220,7 @@ export function DebtsView() {
             itemLabel="debts"
           />
 
-          <section className="space-y-4">
+          <Card className="space-y-4">
             <div className="flex flex-wrap items-end gap-3">
               <label className="flex flex-col gap-1">
                 <span className="text-xs text-muted-foreground">Extra you can pay each month on top of the minimums</span>
@@ -253,7 +254,7 @@ export function DebtsView() {
                 <span className="font-mono tabular-nums font-bold">{formatNPR(saves)}</span> in interest.
               </p>
             )}
-          </section>
+          </Card>
         </>
       )}
     </div>
