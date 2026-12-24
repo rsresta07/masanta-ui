@@ -1,11 +1,12 @@
 "use client";
 
+import { Card } from "../../components/Card";
+import { bucketLabel } from "../../lib/buckets";
 import { splitExpenses } from "../../lib/money";
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import {
   useInfiniteQuery,
-  useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 import {
@@ -23,7 +24,6 @@ import { Pagination } from "../../components/Pagination";
 import {
   errorMessage,
   getBudgetHistory,
-  getXlsxPrediction,
   updateBudgetMonth,
   type BudgetMonth,
 } from "../../api";
@@ -34,7 +34,6 @@ const BUCKET_FILTERS = ["ALL", ...BUCKETS] as const;
 
 interface HistoryMonth {
   id: string;
-  isDbMonth: boolean;
   name: string;
   dateRange: string;
   startingBalance: number;
@@ -81,12 +80,6 @@ export default function HistoryPage() {
     retry: false,
   });
 
-  const { data: xlsxData } = useQuery({
-    queryKey: ["xlsx-prediction"],
-    queryFn: getXlsxPrediction,
-    retry: false,
-  });
-
   // Per-month draft edits
   const [draftInputs, setDraftInputs] = useState<
     Record<string, { startingBalance: number; income: number; budget: number }>
@@ -100,13 +93,12 @@ export default function HistoryPage() {
   const months: HistoryMonth[] = useMemo(() => {
     const dbMonths: BudgetMonth[] =
       historyData?.pages.flatMap((p) => p.items) ?? [];
-    if (dbMonths.length > 0 || search.trim() || bucketFilter !== "ALL") {
-      return dbMonths.map((m) => {
+    return dbMonths.map((m) => {
         const expenses = m.expenses ?? [];
         const { spent: totalExpense, saved: totalSaved } = splitExpenses(expenses);
         return {
           id: m.id,
-          isDbMonth: true,
+          
           name: m.name,
           dateRange: formatDateRange(m.start_date, m.end_date),
           startingBalance: m.starting_balance,
@@ -123,29 +115,7 @@ export default function HistoryPage() {
           accounts: m.accounts ?? [],
         };
       });
-    }
-
-    return (xlsxData?.workbook?.months ?? []).map((m, idx) => ({
-      id: `${m.month}-${idx}`,
-      isDbMonth: false,
-      name: m.month,
-      dateRange: "",
-      startingBalance: m.starting_balance,
-      income: m.total_net_income,
-      budget: m.budget,
-      goalFundamentalsPct: 40,
-      goalFunPct: 40,
-      goalFuturePct: 20,
-      ...(() => {
-        const { spent, saved } = splitExpenses(m.expenses ?? []);
-        return { totalExpense: spent, totalSaved: saved };
-      })(),
-      remaining: m.starting_balance + m.total_net_income - splitExpenses(m.expenses ?? []).spent - splitExpenses(m.expenses ?? []).saved,
-      expenses: m.expenses ?? [],
-      incomes: [],
-      accounts: m.accounts ?? [],
-    }));
-  }, [historyData, xlsxData, search, bucketFilter]);
+  }, [historyData]);
 
   const filteredMonths = useMemo(() => {
     if (bucketFilter === "ALL" && !search.trim()) return months;
@@ -186,7 +156,6 @@ export default function HistoryPage() {
     month: HistoryMonth,
     nextExpenses?: { category: string; bucket: string; amount: number }[],
   ) => {
-    if (!month.isDbMonth) return;
     const draft = draftInputs[month.id];
     setSavingId(month.id);
     setSaveError("");
@@ -205,7 +174,6 @@ export default function HistoryPage() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["budget-history"] }),
         queryClient.invalidateQueries({ queryKey: ["budget-workspace"] }),
-        queryClient.invalidateQueries({ queryKey: ["xlsx-prediction"] }),
       ]);
     } catch (e) {
       setSaveError(errorMessage(e, "Could not save. Your change was not applied."));
@@ -242,54 +210,23 @@ export default function HistoryPage() {
 
   return (
     <AppShell
-      title="Monthly History"
-      subtitle="All past Nepali months and their editable expense records"
+      title="Past months"
+      subtitle="Open a month to see or fix what was recorded"
     >
-      <div className="space-y-8">
+      <div className="space-y-4">
         {saveError && (
           <p role="alert" className="text-sm text-destructive">
             {saveError}
           </p>
         )}
-        {/* Summary Strip */}
-        <section className="grid grid-cols-2 lg:grid-cols-5 gap-6 pb-6 border-b border-border">
-          <div>
-            <p className="text-xs text-muted-foreground">Months Recorded</p>
-            <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-foreground mt-1">
-              {totalRecorded || months.length}
-            </p>
-          </div>
-          <div>
-            <p className="text-xs text-muted-foreground">Total Income</p>
-            <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-primary mt-1">
-              {formatNPR(totalIncome)}
-            </p>
-          </div>
-          <div>
-            <p className="text-xs text-muted-foreground">Total Spending</p>
-            <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-foreground mt-1">
-              {formatNPR(totalExpense)}
-            </p>
-          </div>
-          <div>
-            <p className="text-xs text-muted-foreground">Saved (Future You)</p>
-            <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-primary mt-1">
-              {formatNPR(totalSaved)}
-            </p>
-          </div>
-          <div>
-            <p className="text-xs text-muted-foreground">Left over</p>
-            <p
-              className={`text-xl lg:text-2xl font-mono tabular-nums font-bold mt-1 ${
-                totalIncome - totalExpense - totalSaved >= 0
-                  ? "text-primary"
-                  : "text-destructive"
-              }`}
-            >
-              {formatNPR(totalIncome - totalExpense - totalSaved)}
-            </p>
-          </div>
-        </section>
+        <p className="text-sm text-muted-foreground">
+          {months.length < totalRecorded
+            ? `The latest ${months.length} of ${totalRecorded} months: `
+            : `${months.length} ${months.length === 1 ? "month" : "months"}: `}
+          <span className="font-mono font-medium text-foreground">{formatNPR(totalIncome)}</span> earned,{" "}
+          <span className="font-mono font-medium text-foreground">{formatNPR(totalExpense)}</span> spent and{" "}
+          <span className="font-mono font-medium text-foreground">{formatNPR(totalSaved)}</span> saved.
+        </p>
 
         {/* Search & Bucket Filter */}
         <section className="flex flex-col sm:flex-row gap-3">
@@ -305,7 +242,7 @@ export default function HistoryPage() {
           >
             {BUCKET_FILTERS.map((b) => (
               <option key={b} value={b}>
-                {b === "ALL" ? "All Buckets" : b}
+                {b === "ALL" ? "Needs, wants and savings" : bucketLabel(b)}
               </option>
             ))}
           </select>
@@ -321,11 +258,11 @@ export default function HistoryPage() {
           <div className="py-10 space-y-2">
             <p className="text-sm text-muted-foreground flex items-center gap-2">
               <History className="size-4" />
-              <span>No matching monthly history found.</span>
+              <span>No months match that search.</span>
             </p>
           </div>
         ) : (
-          <div className="space-y-6">
+          <div className="space-y-4">
             {filteredMonths.map((month) => {
               const isExpanded = !!expandedIds[month.id];
               const draft = draftInputs[month.id] ?? {
@@ -340,9 +277,9 @@ export default function HistoryPage() {
               };
 
               return (
-                <section
+                <Card
                   key={month.id}
-                  className="space-y-4 pb-6 border-b border-border last:border-b-0"
+                  className="space-y-4"
                 >
                   <button
                     type="button"
@@ -410,7 +347,7 @@ export default function HistoryPage() {
                   {isExpanded && (
                     <div className="pl-6 space-y-5 pt-2">
                       {/* Edit Month Summary Inputs */}
-                      {month.isDbMonth && (
+                      {(
                         <div className="space-y-3 pb-4 border-b border-border">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="text-xs font-medium text-muted-foreground">
@@ -419,16 +356,16 @@ export default function HistoryPage() {
                             <div className="flex items-center gap-2">
                               <Link
                                 href={`/workbook?month=${encodeURIComponent(month.id)}`}
-                                className="flex items-center gap-1 h-8 px-2.5 rounded-md bg-secondary text-secondary-foreground text-xs font-medium hover:opacity-90 transition"
+                                className="flex items-center gap-1 h-8 px-2.5 rounded-full bg-secondary text-secondary-foreground text-xs font-medium hover:opacity-90 transition"
                               >
-                                <span>Open in Workbook</span>
+                                <span>Open month</span>
                                 <ArrowUpRight className="size-3.5" />
                               </Link>
                               <button
                                 type="button"
                                 onClick={() => persistMonth(month)}
                                 disabled={savingId === month.id}
-                                className="flex items-center gap-1.5 h-8 px-3 rounded-md bg-primary text-primary-foreground text-xs font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+                                className="flex items-center gap-1.5 h-8 px-3 rounded-full bg-primary text-primary-foreground text-xs font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
                               >
                                 <Save className="size-3.5" />
                                 <span>
@@ -533,7 +470,7 @@ export default function HistoryPage() {
                             >
                               {BUCKETS.map((b) => (
                                 <option key={b} value={b}>
-                                  {b}
+                                  {bucketLabel(b)}
                                 </option>
                               ))}
                             </select>
@@ -555,10 +492,10 @@ export default function HistoryPage() {
                             <button
                               type="submit"
                               disabled={savingId === month.id}
-                              className="flex items-center justify-center gap-1 h-10 lg:h-8 px-3 rounded-md bg-secondary text-secondary-foreground text-xs font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+                              className="flex items-center justify-center gap-1 h-10 lg:h-8 px-3 rounded-full bg-secondary text-secondary-foreground text-xs font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
                             >
                               <Plus className="size-3.5" />
-                              <span>Add Expense</span>
+                              <span>Add</span>
                             </button>
                           </form>
                         </div>
@@ -581,14 +518,14 @@ export default function HistoryPage() {
                                   {exp.category}
                                 </span>
                                 <span className="ml-2 text-xs text-muted-foreground">
-                                  {exp.bucket}
+                                  {bucketLabel(exp.bucket)}
                                 </span>
                               </div>
                               <div className="flex items-center gap-2 shrink-0">
                                 <span className="font-mono tabular-nums font-medium text-foreground">
                                   {formatNPR(exp.amount)}
                                 </span>
-                                {month.isDbMonth && (
+                                {(
                                   <button
                                     type="button"
                                     onClick={() =>
@@ -607,7 +544,7 @@ export default function HistoryPage() {
                       )}
                     </div>
                   )}
-                </section>
+                </Card>
               );
             })}
 

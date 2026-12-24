@@ -1,17 +1,23 @@
 "use client";
 
+import { Card } from "../../components/Card";
+import { goalOutlook } from "../../lib/whatif";
+import { MoveMoneyModal } from "../../components/MoveMoneyModal";
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { motion, AnimatePresence } from "framer-motion";
-import { Target, Plus, Pencil, Trash2, X } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeftRight, Target, Plus, Pencil, Trash2 } from "lucide-react";
 import { AppShell } from "../../components/AppShell";
 import {
   deleteSavingsPlan,
+  getBudgetWorkspace,
+  pickCurrentMonth,
   getSavingsPlans,
   upsertSavingsPlan,
   type SavingsPlanItem,
 } from "../../api";
 import { Pagination } from "../../components/Pagination";
+import { Sheet } from "../../components/Sheet";
+import { askConfirm } from "../../lib/confirm";
 import { formatNPR } from "../../lib/format";
 import { useInfiniteList } from "../../lib/useInfiniteList";
 
@@ -37,13 +43,22 @@ export default function SavingsPage() {
     fetchMore: fetchMorePlan,
   } = useInfiniteList(["savings"], getSavingsPlans);
 
+  const { data: workspace } = useQuery({
+    queryKey: ["budget-workspace"],
+    queryFn: getBudgetWorkspace,
+    retry: false,
+  });
+  const currentLabel = pickCurrentMonth(workspace?.months ?? [])?.name ?? "";
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [goalName, setGoalName] = useState("");
   const [goalType, setGoalType] = useState("Need");
   const [customType, setCustomType] = useState("");
   const [targetAmount, setTargetAmount] = useState("");
   const [collectedTotal, setCollectedTotal] = useState("");
+  const [moveGoal, setMoveGoal] = useState<SavingsPlanItem | null>(null);
   const [remarks, setRemarks] = useState("");
+  const [targetDate, setTargetDate] = useState("");
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState("");
 
@@ -61,6 +76,7 @@ export default function SavingsPage() {
     setTargetAmount("");
     setCollectedTotal("");
     setRemarks("");
+    setTargetDate("");
     setIsModalOpen(true);
   };
 
@@ -76,6 +92,7 @@ export default function SavingsPage() {
     setTargetAmount(String(item.target_amount));
     setCollectedTotal(String(item.collected_total));
     setRemarks(item.remarks ?? "");
+    setTargetDate(item.target_date ?? "");
     setIsModalOpen(true);
   };
 
@@ -93,11 +110,11 @@ export default function SavingsPage() {
         target_amount: parseFloat(targetAmount) || 0,
         collected_total: parseFloat(collectedTotal) || 0,
         remarks: remarks.trim(),
+        target_date: targetDate,
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["savings"] }),
         queryClient.invalidateQueries({ queryKey: ["budget-workspace"] }),
-        queryClient.invalidateQueries({ queryKey: ["xlsx-prediction"] }),
       ]);
       setIsModalOpen(false);
     } catch {
@@ -110,19 +127,13 @@ export default function SavingsPage() {
   };
 
   const handleDeleteGoal = async (name: string) => {
-    if (
-      typeof window !== "undefined" &&
-      !window.confirm(`Delete savings goal "${name}"?`)
-    ) {
-      return;
-    }
+    if (!(await askConfirm(`Delete savings goal "${name}"?`))) return;
     setActionError("");
     try {
       await deleteSavingsPlan(name);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["savings"] }),
         queryClient.invalidateQueries({ queryKey: ["budget-workspace"] }),
-        queryClient.invalidateQueries({ queryKey: ["xlsx-prediction"] }),
       ]);
     } catch {
       setActionError(
@@ -135,17 +146,17 @@ export default function SavingsPage() {
     <button
       type="button"
       onClick={openAddModal}
-      className="flex items-center gap-2 h-11 lg:h-9 px-3.5 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer"
+      className="flex items-center gap-2 h-11 lg:h-9 px-3.5 rounded-full bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer"
     >
       <Plus className="size-4" />
-      <span>Add Savings Goal</span>
+      <span>Add goal</span>
     </button>
   );
 
   return (
     <AppShell
-      title="Savings Goals"
-      subtitle="Saving types, targets, and current progress"
+      title="Goals"
+      subtitle="What you are saving for, and when you will get there"
       actions={actions}
     >
       {planLoading ? (
@@ -154,37 +165,37 @@ export default function SavingsPage() {
           <div className="h-64 rounded-md bg-muted animate-pulse" />
         </div>
       ) : (
-        <div className="space-y-8">
+        <div className="space-y-4">
           {/* Inline Summary Strip */}
-          <section className="grid grid-cols-2 lg:grid-cols-4 gap-6 pb-6 border-b border-border">
+          <Card className="grid grid-cols-2 lg:grid-cols-4 gap-6">
             <div>
-              <p className="text-xs text-muted-foreground">Total Collected</p>
+              <p className="text-xs text-muted-foreground">Saved so far</p>
               <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-primary mt-1">
                 {formatNPR(totalSaved)}
               </p>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">Total Target</p>
+              <p className="text-xs text-muted-foreground">You want</p>
               <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-foreground mt-1">
                 {formatNPR(totalTarget)}
               </p>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">Overall Progress</p>
+              <p className="text-xs text-muted-foreground">Progress</p>
               <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-foreground mt-1">
                 {overallPct}%
               </p>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">Active Goals</p>
+              <p className="text-xs text-muted-foreground">Goals</p>
               <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-foreground mt-1">
                 {planTotal}
               </p>
             </div>
-          </section>
+          </Card>
 
           {/* Savings Plan Progress */}
-          <section className="space-y-4">
+          <Card className="space-y-4">
             <h2 className="text-base font-bold text-foreground flex items-center gap-2">
               <Target className="size-4 text-primary" />
               <span>Savings Goals</span>
@@ -196,7 +207,7 @@ export default function SavingsPage() {
 
             {planTotal === 0 ? (
               <p className="text-sm text-muted-foreground">
-                No savings goals yet. Click &quot;Add Savings Goal&quot; above to
+                No savings goals yet. Click &quot;Add goal&quot; above to
                 create one.
               </p>
             ) : (
@@ -229,6 +240,15 @@ export default function SavingsPage() {
                           </span>
                           <button
                             type="button"
+                            onClick={() => setMoveGoal(item)}
+                            aria-label={`Move money to or from ${item.name}`}
+                            title="Move money between an account and this goal"
+                            className="flex items-center justify-center min-h-8 min-w-8 rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors cursor-pointer"
+                          >
+                            <ArrowLeftRight className="size-3.5" />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => openEditModal(item)}
                             aria-label={`Edit ${item.name}`}
                             className="flex items-center justify-center min-h-8 min-w-8 rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors cursor-pointer"
@@ -251,6 +271,40 @@ export default function SavingsPage() {
                           style={{ width: `${pct}%` }}
                         />
                       </div>
+                      {(() => {
+                        const o = goalOutlook(item, currentLabel);
+                        if (o.remaining <= 0) {
+                          return <p className="text-xs text-primary">Goal reached.</p>;
+                        }
+                        return (
+                          <div className="text-xs text-muted-foreground space-y-0.5">
+                            <p>
+                              {o.months === null ? (
+                                "No deposits in recent months, so there is no finish date yet."
+                              ) : (
+                                <>
+                                  At{" "}
+                                  <span className="font-mono tabular-nums">
+                                    {formatNPR(item.monthly_pace ?? 0)}
+                                  </span>{" "}
+                                  a month you finish in {o.months} {o.months === 1 ? "month" : "months"}
+                                  {o.finishLabel ? ` (${o.finishLabel})` : ""}.
+                                </>
+                              )}
+                            </p>
+                            {o.neededPerMonth !== null && (
+                              <p className={o.onTrack ? "text-primary" : "text-destructive"}>
+                                To finish by {item.target_date} you need{" "}
+                                <span className="font-mono tabular-nums">
+                                  {formatNPR(o.neededPerMonth)}
+                                </span>{" "}
+                                a month
+                                {o.onTrack ? ": you are on track." : o.monthsToDate === 0 ? ": that date has passed." : "."}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })()}
                       {item.remarks && (
                         <p className="text-xs text-muted-foreground">
                           {item.remarks}
@@ -270,155 +324,129 @@ export default function SavingsPage() {
               totalCount={planTotal}
               itemLabel="goals"
             />
-          </section>
+          </Card>
         </div>
       )}
 
       {/* Adaptive Add / Edit Savings Goal Dialog / Bottom Sheet */}
-      <AnimatePresence>
-        {isModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-end lg:items-center justify-center lg:p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
-              onClick={() => setIsModalOpen(false)}
-              className="absolute inset-0 bg-black/30 backdrop-blur-xs"
+      <Sheet open={isModalOpen} onClose={() => setIsModalOpen(false)} title="Savings goal" subtitle="What it is for, how much you need, and how much you have.">
+        <form onSubmit={handleSaveGoal} className="space-y-4">
+          <div>
+            <label className="block text-xs text-muted-foreground mb-1">
+              Goal Name
+            </label>
+            <input
+              type="text"
+              required
+              placeholder="e.g. Emergency Fund"
+              value={goalName}
+              onChange={(e) => setGoalName(e.target.value)}
+              className="w-full h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm"
             />
-            <motion.div
-              initial={{ opacity: 0, y: 24 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 24 }}
-              transition={{ duration: 0.18 }}
-              className="relative w-full lg:max-w-md max-h-[90dvh] overflow-y-auto rounded-t-xl lg:rounded-xl bg-popover text-popover-foreground border-t lg:border border-border shadow-lg p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] lg:pb-6"
-            >
-              <div className="lg:hidden h-1 w-9 rounded-full bg-muted-foreground/30 mx-auto mb-4" />
-
-              <div className="flex items-start justify-between gap-4 mb-5">
-                <div>
-                  <h2 className="text-lg font-bold">Savings Goal</h2>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Set saving type, target amount, and current collected amount.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  aria-label="Close"
-                  className="flex items-center justify-center min-h-9 min-w-9 rounded-md text-muted-foreground hover:bg-accent cursor-pointer"
-                >
-                  <X className="size-4" />
-                </button>
-              </div>
-
-              <form onSubmit={handleSaveGoal} className="space-y-4">
-                <div>
-                  <label className="block text-xs text-muted-foreground mb-1">
-                    Goal Name
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Emergency Fund"
-                    value={goalName}
-                    onChange={(e) => setGoalName(e.target.value)}
-                    className="w-full h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs text-muted-foreground mb-1">
-                    Saving Type
-                  </label>
-                  <select
-                    value={goalType}
-                    onChange={(e) => setGoalType(e.target.value)}
-                    className="w-full h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm"
-                  >
-                    {SAVING_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                    <option value="Custom">Custom type...</option>
-                  </select>
-                </div>
-
-                {goalType === "Custom" && (
-                  <div>
-                    <label className="block text-xs text-muted-foreground mb-1">
-                      Custom Saving Type
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. Retirement, Bike, Wedding"
-                      value={customType}
-                      onChange={(e) => setCustomType(e.target.value)}
-                      className="w-full h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm"
-                    />
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs text-muted-foreground mb-1">
-                      Target Amount (NPR)
-                    </label>
-                    <input
-                      type="number"
-                      required
-                      min="0"
-                      step="0.01"
-                      placeholder="100000"
-                      value={targetAmount}
-                      onChange={(e) => setTargetAmount(e.target.value)}
-                      className="w-full h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm font-mono tabular-nums"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-muted-foreground mb-1">
-                      Current Amount (NPR)
-                    </label>
-                    <input
-                      type="number"
-                      required
-                      min="0"
-                      step="0.01"
-                      placeholder="25000"
-                      value={collectedTotal}
-                      onChange={(e) => setCollectedTotal(e.target.value)}
-                      className="w-full h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm font-mono tabular-nums"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs text-muted-foreground mb-1">
-                    Remarks (optional)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. 6 months living expenses"
-                    value={remarks}
-                    onChange={(e) => setRemarks(e.target.value)}
-                    className="w-full h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="w-full h-11 lg:h-10 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
-                >
-                  {saving ? "Saving..." : "Save Savings Goal"}
-                </button>
-              </form>
-            </motion.div>
           </div>
-        )}
-      </AnimatePresence>
+
+          <div>
+            <label className="block text-xs text-muted-foreground mb-1">
+              Saving Type
+            </label>
+            <select
+              value={goalType}
+              onChange={(e) => setGoalType(e.target.value)}
+              className="w-full h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm"
+            >
+              {SAVING_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+              <option value="Custom">Custom type...</option>
+            </select>
+          </div>
+
+          {goalType === "Custom" && (
+            <div>
+              <label className="block text-xs text-muted-foreground mb-1">
+                Custom Saving Type
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Retirement, Bike, Wedding"
+                value={customType}
+                onChange={(e) => setCustomType(e.target.value)}
+                className="w-full h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm"
+              />
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs text-muted-foreground mb-1">
+                Target Amount (NPR)
+              </label>
+              <input
+                type="number"
+                required
+                min="0"
+                step="0.01"
+                placeholder="100000"
+                value={targetAmount}
+                onChange={(e) => setTargetAmount(e.target.value)}
+                className="w-full h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm font-mono tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-muted-foreground mb-1">
+                Current Amount (NPR)
+              </label>
+              <input
+                type="number"
+                required
+                min="0"
+                step="0.01"
+                placeholder="25000"
+                value={collectedTotal}
+                onChange={(e) => setCollectedTotal(e.target.value)}
+                className="w-full h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm font-mono tabular-nums"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs text-muted-foreground mb-1">
+              Finish by (optional)
+            </label>
+            <input
+              type="date"
+              value={targetDate}
+              onChange={(e) => setTargetDate(e.target.value)}
+              className="w-full h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm font-mono tabular-nums"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs text-muted-foreground mb-1">
+              Remarks (optional)
+            </label>
+            <input
+              type="text"
+              placeholder="e.g. 6 months living expenses"
+              value={remarks}
+              onChange={(e) => setRemarks(e.target.value)}
+              className="w-full h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="w-full h-11 lg:h-10 rounded-full bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+          >
+            {saving ? "Saving..." : "Save Savings Goal"}
+          </button>
+        </form>
+      </Sheet>
+      <MoveMoneyModal goal={moveGoal} onClose={() => setMoveGoal(null)} />
     </AppShell>
   );
 }

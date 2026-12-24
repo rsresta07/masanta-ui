@@ -1,5 +1,10 @@
 "use client";
 
+import { Tabs } from "../../components/Tabs";
+import { Card } from "../../components/Card";
+import { AppearanceAccount } from "../../components/settings/AppearanceAccount";
+import { AutoBackup } from "../../components/settings/AutoBackup";
+import { Household } from "../../components/settings/Household";
 import { useState, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -12,6 +17,7 @@ import {
   Save,
   Trash2,
 } from "lucide-react";
+import { bucketLabel } from "../../lib/buckets";
 import { AppShell } from "../../components/AppShell";
 import {
   createRecurringItem,
@@ -33,12 +39,16 @@ import {
 } from "../../api";
 import { Pagination } from "../../components/Pagination";
 import { useDebounced, useInfiniteList } from "../../lib/useInfiniteList";
+import { askConfirm } from "../../lib/confirm";
 import { currencyOptions, formatMoney, normaliseCurrency, toNPR, totalInNPR } from "../../lib/currency";
 import {
   disableNotifications,
   enableNotifications,
   notificationsEnabled,
   notificationsSupported,
+  reminderEnabled,
+  setReminderEnabled,
+  type ReminderKind,
 } from "../../lib/notify";
 import {
   formatDateRange,
@@ -56,6 +66,13 @@ const FREQ_LABEL: Record<RecurringFrequency, string> = {
   yearly: "Yearly",
 };
 type Tab = "general" | "accounts" | "recurring" | "limits" | "data";
+const TABS: { key: Tab; label: string }[] = [
+  { key: "general", label: "General" },
+  { key: "accounts", label: "Accounts" },
+  { key: "recurring", label: "Bills & income" },
+  { key: "limits", label: "Limits" },
+  { key: "data", label: "Data" },
+];
 
 export default function SettingsPage() {
   const queryClient = useQueryClient();
@@ -225,9 +242,10 @@ export default function SettingsPage() {
     if (!file) return;
     if (
       restoreMode === "replace" &&
-      !window.confirm(
-        "Replace everything in this account with the backup? Your current months, goals, rules, debts and tags will be removed first.",
-      )
+      !(await askConfirm("Replace everything with the backup?", {
+        detail: "Your current months, goals, rules, debts and tags are removed first.",
+        action: "Replace",
+      }))
     ) {
       return;
     }
@@ -249,6 +267,16 @@ export default function SettingsPage() {
   };
 
   // Browser notifications for budget warnings
+  const [reminders, setReminders] = useState<Record<ReminderKind, boolean>>(() => ({
+    bills: reminderEnabled("bills"),
+    idle: reminderEnabled("idle"),
+    summary: reminderEnabled("summary"),
+  }));
+  const toggleReminder = (kind: ReminderKind) => {
+    const next = !reminders[kind];
+    setReminderEnabled(kind, next);
+    setReminders((r) => ({ ...r, [kind]: next }));
+  };
   const [notifyOn, setNotifyOn] = useState<boolean>(() => notificationsEnabled());
   const handleToggleNotify = async () => {
     setError("");
@@ -315,10 +343,9 @@ export default function SettingsPage() {
       setFundPct(null);
       setFunPct(null);
       setFuturePct(null);
-      setBucketStatus("Bucket allocation saved.");
+      setBucketStatus("Saved.");
       await Promise.all([
         refetch(),
-        queryClient.invalidateQueries({ queryKey: ["xlsx-prediction"] }),
       ]);
     } catch (e) {
       setError(errorMessage(e, "Could not save. Your change was not applied."));
@@ -445,7 +472,7 @@ export default function SettingsPage() {
           type="button"
           onClick={handleSaveAccountEdits}
           disabled={saving}
-          className="flex items-center gap-1.5 h-11 lg:h-9 px-3.5 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+          className="flex items-center gap-1.5 h-11 lg:h-9 px-3.5 rounded-full bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
         >
           <Save className="size-4" />
           <span>{saving ? "Saving..." : "Save Balances"}</span>
@@ -460,10 +487,13 @@ export default function SettingsPage() {
       subtitle={
         activeMonth
           ? `${activeMonth.name} • ${formatDateRange(activeMonth.start_date, activeMonth.end_date)}`
-          : "Bucket allocation percentages and bank/wallet accounts"
+          : "Your split, accounts, bills and limits"
       }
       actions={actions}
     >
+      <div className="mb-4">
+        <AppearanceAccount />
+      </div>
       {isLoading ? (
         <div className="space-y-4">
           <div className="h-24 rounded-md bg-muted animate-pulse" />
@@ -475,41 +505,18 @@ export default function SettingsPage() {
           created automatically.
         </p>
       ) : (
-        <div className="space-y-8">
+        <div className="space-y-4">
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}
             </p>
           )}
           {/* Settings Tabs */}
-          <div className="flex gap-1 p-1 rounded-lg bg-muted overflow-x-auto max-w-full w-fit">
-            {(
-              [
-                ["general", "General"],
-                ["accounts", "Accounts"],
-                ["recurring", "Recurring"],
-                ["limits", "Limits"],
-                ["data", "Data"],
-              ] as [Tab, string][]
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setActiveTab(key)}
-                className={`h-9 px-4 rounded-md text-sm font-medium transition cursor-pointer shrink-0 ${
-                  activeTab === key
-                    ? "bg-background text-foreground shadow-2xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <Tabs label="Settings" tabs={TABS} value={activeTab} onChange={setActiveTab} />
 
           {activeTab === "recurring" ? (
-            <div className="space-y-8">
-              <section className="space-y-3 pb-6 border-b border-border">
+            <div className="space-y-4">
+              <Card className="space-y-3">
                 <h2 className="text-base font-bold text-foreground flex items-center gap-2">
                   <Repeat className="size-4 text-primary" />
                   <span>Rent, salary &amp; subscriptions</span>
@@ -540,14 +547,14 @@ export default function SettingsPage() {
                   />
                   {recKind === "expense" && (
                     <select
-                      aria-label="Bucket"
+                      aria-label="Type of spending"
                       value={recBucket}
                       onChange={(e) => setRecBucket(e.target.value)}
                       className="h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm"
                     >
-                      <option>Fundamentals</option>
-                      <option>Fun Bucket</option>
-                      <option>Future You</option>
+                      <option value="Fundamentals">Needs</option>
+                      <option value="Fun Bucket">Wants</option>
+                      <option value="Future You">Savings</option>
                     </select>
                   )}
                   <input
@@ -614,20 +621,20 @@ export default function SettingsPage() {
                   <button
                     type="submit"
                     disabled={saving}
-                    className="flex items-center justify-center gap-1.5 h-11 lg:h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+                    className="flex items-center justify-center gap-1.5 h-11 lg:h-9 px-4 rounded-full bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
                   >
                     <Plus className="size-4" />
                     <span>Add</span>
                   </button>
                 </form>
-              </section>
+              </Card>
 
               {recurringTotal === 0 ? (
                 <p className="text-sm text-muted-foreground">
                   Nothing recurring yet.
                 </p>
               ) : (
-                <section className="space-y-4">
+                <Card className="space-y-4">
                   <div className="flex flex-wrap gap-x-8 gap-y-2">
                     <p className="text-xs text-muted-foreground">
                       Subscriptions &amp; bills per month
@@ -653,7 +660,7 @@ export default function SettingsPage() {
                               {r.name}
                             </p>
                             <p className="text-xs text-muted-foreground">
-                              {r.kind === "income" ? "Income" : r.bucket} ·{" "}
+                              {r.kind === "income" ? "Income" : bucketLabel(r.bucket)} ·{" "}
                               {FREQ_LABEL[r.frequency] ?? "Monthly"}
                               {r.next_due && (
                                 <>
@@ -692,12 +699,12 @@ export default function SettingsPage() {
                     totalCount={recurringTotal}
                     itemLabel="rules"
                   />
-                </section>
+                </Card>
               )}
             </div>
           ) : activeTab === "limits" ? (
-            <div className="space-y-8">
-              <section className="space-y-3 pb-6 border-b border-border">
+            <div className="space-y-4">
+              <Card className="space-y-3">
                 <h2 className="text-base font-bold text-foreground flex items-center gap-2">
                   <Gauge className="size-4 text-primary" />
                   <span>Category limits</span>
@@ -743,7 +750,7 @@ export default function SettingsPage() {
                   <button
                     type="submit"
                     disabled={saving}
-                    className="flex items-center justify-center gap-1.5 h-11 lg:h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+                    className="flex items-center justify-center gap-1.5 h-11 lg:h-9 px-4 rounded-full bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
                   >
                     <Save className="size-4" />
                     <span>Save</span>
@@ -783,7 +790,7 @@ export default function SettingsPage() {
                     </div>
                   )}
                 </div>
-              </section>
+              </Card>
               {allowancesTotal === 0 ? (
                 <p className="text-sm text-muted-foreground">No limits set yet.</p>
               ) : (
@@ -844,7 +851,7 @@ export default function SettingsPage() {
               )}
             </div>
           ) : activeTab === "data" ? (
-            <section className="space-y-4 max-w-xl">
+            <Card className="space-y-4">
               <h2 className="text-base font-bold text-foreground flex items-center gap-2">
                 <Download className="size-4 text-primary" />
                 <span>Your data</span>
@@ -859,7 +866,7 @@ export default function SettingsPage() {
                   type="button"
                   disabled={exporting !== null}
                   onClick={() => handleExport("json")}
-                  className="flex items-center gap-2 h-11 lg:h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+                  className="flex items-center gap-2 h-11 lg:h-9 px-4 rounded-full bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
                 >
                   <Download className="size-4" />
                   <span>{exporting === "json" ? "Preparing..." : "Full backup (JSON)"}</span>
@@ -868,7 +875,7 @@ export default function SettingsPage() {
                   type="button"
                   disabled={exporting !== null}
                   onClick={() => handleExport("csv")}
-                  className="flex items-center gap-2 h-11 lg:h-9 px-4 rounded-md bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+                  className="flex items-center gap-2 h-11 lg:h-9 px-4 rounded-full bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
                 >
                   <Download className="size-4" />
                   <span>{exporting === "csv" ? "Preparing..." : "Spreadsheet (CSV)"}</span>
@@ -891,7 +898,7 @@ export default function SettingsPage() {
                     <option value="replace">Replace everything</option>
                   </select>
                   <label
-                    className={`flex items-center h-11 lg:h-9 px-4 rounded-md bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer ${restoring ? "opacity-50 pointer-events-none" : ""}`}
+                    className={`flex items-center h-11 lg:h-9 px-4 rounded-full bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer ${restoring ? "opacity-50 pointer-events-none" : ""}`}
                   >
                     {restoring ? "Restoring..." : "Choose backup file"}
                     <input type="file" accept=".json,application/json" onChange={handleRestore} className="hidden" />
@@ -899,40 +906,69 @@ export default function SettingsPage() {
                 </div>
                 {restoreMsg && <p className="text-sm text-primary">{restoreMsg}</p>}
               </div>
+              <AutoBackup />
+              <Household />
               <div className="pt-6 mt-2 border-t border-border space-y-3">
                 <h3 className="text-base font-bold text-foreground">Alerts</h3>
                 <p className="text-sm text-muted-foreground">
-                  Get a browser notification when a bucket or limit reaches 80%
+                  Get a browser notification when needs, wants or a limit reaches 80%
                   or 100%, or spending looks unusual. Each warning shows once.
                 </p>
                 {notificationsSupported() ? (
+                  <>
                   <button
                     type="button"
                     onClick={handleToggleNotify}
                     aria-pressed={notifyOn}
-                    className="h-11 lg:h-9 px-4 rounded-md bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer"
+                    className="h-11 lg:h-9 px-4 rounded-full bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer"
                   >
                     {notifyOn ? "Turn off notifications" : "Turn on notifications"}
                   </button>
+                  {notifyOn && (
+                    <div className="space-y-2 pt-1">
+                      <p className="text-xs text-muted-foreground">Also remind me about:</p>
+                      {(
+                        [
+                          ["bills", "Bills due today, tomorrow or in two days"],
+                          ["idle", "No entries for three days"],
+                          ["summary", "A summary when the month is about to end"],
+                        ] as const
+                      ).map(([kind, label]) => (
+                        <label key={kind} className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={reminders[kind]}
+                            onChange={() => toggleReminder(kind)}
+                            className="size-4 accent-primary"
+                          />
+                          {label}
+                        </label>
+                      ))}
+                      <p className="text-[11px] text-muted-foreground">
+                        Reminders appear while the app is open or installed on this device.
+                      </p>
+                    </div>
+                  )}
+                  </>
                 ) : (
                   <p className="text-xs text-muted-foreground">
                     This browser does not support notifications.
                   </p>
                 )}
               </div>
-            </section>
+            </Card>
           ) : activeTab === "general" ? (
             <div className="space-y-10">
           {/* Bucket Allocation Percentages (40 / 40 / 20) */}
-          <section className="space-y-4 pb-8 border-b border-border">
+          <Card className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h2 className="text-base font-bold text-foreground flex items-center gap-2">
                   <PieChart className="size-4 text-primary" />
-                  <span>Budget Bucket Allocation (%)</span>
+                  <span>How you split your money</span>
                 </h2>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Customize your Fundamentals / Fun / Future You split (must
+                  Customize your needs / wants / savings split (must
                   total 100%).
                 </p>
               </div>
@@ -949,7 +985,7 @@ export default function SettingsPage() {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs text-muted-foreground mb-1">
-                    Fundamentals (%)
+                    Needs (%)
                   </label>
                   <input
                     type="number"
@@ -963,7 +999,7 @@ export default function SettingsPage() {
                 </div>
                 <div>
                   <label className="block text-xs text-muted-foreground mb-1">
-                    Fun Bucket (%)
+                    Wants (%)
                   </label>
                   <input
                     type="number"
@@ -977,7 +1013,7 @@ export default function SettingsPage() {
                 </div>
                 <div>
                   <label className="block text-xs text-muted-foreground mb-1">
-                    Future You (%)
+                    Savings (%)
                   </label>
                   <input
                     type="number"
@@ -1004,7 +1040,7 @@ export default function SettingsPage() {
                 <button
                   type="submit"
                   disabled={saving || totalPct !== 100}
-                  className="flex items-center gap-1.5 h-11 lg:h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+                  className="flex items-center gap-1.5 h-11 lg:h-9 px-4 rounded-full bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
                 >
                   <Save className="size-4" />
                   <span>{saving ? "Saving..." : "Save Allocation"}</span>
@@ -1016,18 +1052,18 @@ export default function SettingsPage() {
                     setFunPct(40);
                     setFuturePct(20);
                   }}
-                  className="h-11 lg:h-9 px-3.5 rounded-md bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer"
+                  className="h-11 lg:h-9 px-3.5 rounded-full bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer"
                 >
                   Reset 40/40/20
                 </button>
               </div>
             </form>
-          </section>
+          </Card>
             </div>
           ) : (
-            <div className="space-y-8">
+            <div className="space-y-4">
               {/* Accounts Summary Strip */}
-              <section className="grid grid-cols-2 lg:grid-cols-3 gap-6 pb-6 border-b border-border">
+              <Card className="grid grid-cols-2 lg:grid-cols-3 gap-6">
                 <div>
                   <p className="text-xs text-muted-foreground">Total Balance</p>
                   <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-primary mt-1">
@@ -1051,10 +1087,10 @@ export default function SettingsPage() {
                     {activeMonth.name}
                   </p>
                 </div>
-              </section>
+              </Card>
 
               {/* Add Bank / Wallet / Cash Account */}
-              <section className="space-y-3 pb-6 border-b border-border">
+              <Card className="space-y-3">
                 <h2 className="text-base font-bold text-foreground flex items-center gap-2">
                   <Landmark className="size-4 text-primary" />
                   <span>Add Bank or Wallet</span>
@@ -1111,16 +1147,16 @@ export default function SettingsPage() {
                   <button
                     type="submit"
                     disabled={saving}
-                    className="flex items-center justify-center gap-1.5 h-11 lg:h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+                    className="flex items-center justify-center gap-1.5 h-11 lg:h-9 px-4 rounded-full bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
                   >
                     <Plus className="size-4" />
                     <span>Add Account</span>
                   </button>
                 </form>
-              </section>
+              </Card>
 
               {/* Editable Accounts List */}
-              <section className="space-y-4">
+              <Card className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <h2 className="text-base font-bold text-foreground">
                     Balances ({activeMonth.name})
@@ -1130,7 +1166,7 @@ export default function SettingsPage() {
                       type="button"
                       onClick={handleSaveAccountEdits}
                       disabled={saving}
-                      className="flex items-center gap-1.5 h-11 lg:h-9 px-3.5 rounded-md bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+                      className="flex items-center gap-1.5 h-11 lg:h-9 px-3.5 rounded-full bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
                     >
                       <Save className="size-4" />
                       <span>{saving ? "Saving..." : "Save Balances"}</span>
@@ -1199,7 +1235,7 @@ export default function SettingsPage() {
                     ))}
                   </div>
                 )}
-              </section>
+              </Card>
 
               <section className="space-y-1">
                 <p className="text-xs text-muted-foreground">

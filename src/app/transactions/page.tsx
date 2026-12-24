@@ -1,226 +1,177 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { Plus, UploadCloud, Trash2, Search } from "lucide-react";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { AppShell } from "../../components/AppShell";
-import { TransactionModal } from "../../components/TransactionModal";
+import { Card } from "../../components/Card";
 import { Pagination } from "../../components/Pagination";
-import { UploadModal } from "../../components/UploadModal";
-import {
-  deleteTransaction,
-  getTransactions,
-  importWorkbookToDB,
-  importXlsxFile,
-  uploadStatement,
-  type ImportMapping,
-} from "../../api";
+import { SearchInput } from "../../components/SearchInput";
+import { TransactionList } from "../../components/TransactionList";
+import { errorMessage, getBudgetWorkspace, getTransactions, pickCurrentMonth, type EntryKind } from "../../api";
 import { formatNPR } from "../../lib/format";
+import { openQuickAdd } from "../../lib/quickAddEvent";
 import { useDebounced, useInfiniteList } from "../../lib/useInfiniteList";
 
-export default function TransactionsPage() {
-  const queryClient = useQueryClient();
-  const [isUploadOpen, setIsUploadOpen] = useState(false);
-  const [isManualOpen, setIsManualOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("ALL");
+const ALL = "all";
+const select = "h-11 lg:h-10 px-3 rounded-full bg-card border border-input text-base lg:text-sm min-w-0";
+const arrow =
+  "flex items-center justify-center size-11 rounded-full text-foreground hover:bg-accent transition cursor-pointer disabled:opacity-30 disabled:cursor-default";
 
-  const debouncedSearch = useDebounced(search.trim());
-  const {
-    items: transactions,
-    total,
-    summary,
-    isLoading,
-    hasMore,
-    isFetchingMore,
-    fetchMore,
-    refetch,
-  } = useInfiniteList(
-    ["transactions", debouncedSearch, selectedCategory],
+export default function TransactionsPage() {
+  const { data: workspace } = useQuery({ queryKey: ["budget-workspace"], queryFn: getBudgetWorkspace, retry: false });
+  const months = useMemo(() => workspace?.months ?? [], [workspace]);
+  const [picked, setPicked] = useState("");
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("");
+  const [account, setAccount] = useState("");
+  const [kind, setKind] = useState("");
+  const term = useDebounced(search.trim());
+
+  const current = pickCurrentMonth(months);
+  // A search looks through everything; browsing goes month by month.
+  const everything = picked === ALL || (picked === "" && term !== "");
+  const month = everything ? undefined : (months.find((m) => m.id === picked) ?? current);
+  const index = month ? months.findIndex((m) => m.id === month.id) : -1;
+  const from = month?.start_date.slice(0, 10);
+  const to = month?.end_date.slice(0, 10);
+
+  const { items, total, summary, isLoading, error, hasMore, isFetchingMore, fetchMore } = useInfiniteList(
+    ["transactions", term, category, account, kind, from ?? "", to ?? ""],
     (p) =>
       getTransactions({
         ...p,
-        search: debouncedSearch,
-        category: selectedCategory === "ALL" ? undefined : selectedCategory,
+        search: term,
+        category: category || undefined,
+        account: account || undefined,
+        kind: (kind || undefined) as EntryKind | undefined,
+        from,
+        to,
       }),
+    { limit: 20 },
   );
 
-  const categories = useMemo(
-    () => ["ALL", ...(summary?.categories ?? [])],
-    [summary],
-  );
-  const totalExpenses = summary?.total_amount ?? 0;
-  const topCategory = summary?.top_category ?? "None";
-
-  const handleFileUpload = async (file: File, mapping?: ImportMapping) => {
-    if (file.name.toLowerCase().endsWith(".xlsx")) {
-      await Promise.all([importXlsxFile(file), importWorkbookToDB(file)]);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["xlsx-prediction"] }),
-        queryClient.invalidateQueries({ queryKey: ["budget-workspace"] }),
-      ]);
-    } else {
-      const res = await uploadStatement(file, mapping);
-      await refetch();
-      return res;
-    }
-    await refetch();
-  };
-
-  const handleDelete = async (id: string) => {
-    if (
-      typeof window !== "undefined" &&
-      !window.confirm("Delete this transaction?")
-    ) {
-      return;
-    }
-    await deleteTransaction(id);
-    await refetch();
-  };
-
-  const actions = (
-    <>
-      <button
-        type="button"
-        onClick={() => setIsUploadOpen(true)}
-        className="flex items-center gap-2 h-11 lg:h-9 px-3.5 rounded-md bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer"
-      >
-        <UploadCloud className="size-4" />
-        <span>Import CSV / XLSX</span>
-      </button>
-      <button
-        type="button"
-        onClick={() => setIsManualOpen(true)}
-        className="flex items-center gap-2 h-11 lg:h-9 px-3.5 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer"
-      >
-        <Plus className="size-4" />
-        <span>Add Transaction</span>
-      </button>
-    </>
-  );
+  const accounts = current?.accounts ?? [];
+  const currencies = Object.fromEntries(accounts.map((a) => [a.account, a.currency ?? "NPR"]));
+  const spent = summary?.spent ?? 0;
+  const income = summary?.income ?? 0;
+  const filtered = !!(term || category || account || kind);
 
   return (
-    <AppShell
-      title="Transactions"
-      subtitle="Categorized bank statements and manual entries"
-      actions={actions}
-    >
-      <div className="space-y-8">
-        {/* Inline Summary Strip */}
-        <section className="grid grid-cols-2 lg:grid-cols-3 gap-6 pb-6 border-b border-border">
-          <div>
-            <p className="text-xs text-muted-foreground">Total Expenses</p>
-            <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-foreground mt-1">
-              {formatNPR(totalExpenses)}
-            </p>
-          </div>
-          <div>
-            <p className="text-xs text-muted-foreground">Top Category</p>
-            <p className="text-xl lg:text-2xl font-bold text-primary mt-1 truncate">
-              {topCategory}
-            </p>
-          </div>
-          <div>
-            <p className="text-xs text-muted-foreground">Transactions</p>
-            <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-foreground mt-1">
-              {total}
-            </p>
-          </div>
-        </section>
-
-        {/* Filter Controls */}
-        <section className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
-            <Search className="size-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Search description or category..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full h-11 lg:h-9 pl-9 pr-3 rounded-md bg-background border border-input text-base lg:text-sm"
-            />
-          </div>
-          <select
-            value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value)}
-            className="h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm text-foreground"
+    <AppShell title="Transactions">
+      <div className="max-w-3xl mx-auto space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            aria-label="Earlier month"
+            disabled={everything || index < 0 || index >= months.length - 1}
+            onClick={() => setPicked(months[index + 1].id)}
+            className={arrow}
           >
-            {categories.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat === "ALL" ? "All Categories" : cat}
+            <ChevronLeft className="size-5" />
+          </button>
+          <select
+            aria-label="Month"
+            value={everything ? ALL : (month?.id ?? "")}
+            onChange={(e) => setPicked(e.target.value)}
+            className="h-11 px-3 rounded-full bg-transparent text-center text-base font-bold hover:bg-accent cursor-pointer"
+          >
+            <option value={ALL}>All months</option>
+            {months.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
               </option>
             ))}
           </select>
-        </section>
+          <button
+            type="button"
+            aria-label="Later month"
+            disabled={everything || index <= 0}
+            onClick={() => setPicked(months[index - 1].id)}
+            className={arrow}
+          >
+            <ChevronRight className="size-5" />
+          </button>
+        </div>
 
-        {/* Full Transaction List */}
+        <dl className="grid grid-cols-3 gap-2 text-center">
+          {[
+            { label: "Out", value: spent, tone: "text-foreground" },
+            { label: "In", value: income, tone: "text-primary" },
+            { label: "In minus out", value: income - spent, tone: income >= spent ? "text-primary" : "text-destructive" },
+          ].map((s) => (
+            <Card key={s.label} className="px-2 py-3">
+              <dt className="text-xs text-muted-foreground">{s.label}</dt>
+              <dd className={`font-mono text-sm sm:text-lg font-bold mt-0.5 ${s.tone}`}>{formatNPR(s.value)}</dd>
+            </Card>
+          ))}
+        </dl>
+
+        <div className="space-y-2">
+          <SearchInput value={search} onChange={setSearch} placeholder="Search name, note or category" />
+          <div className="grid grid-cols-3 gap-2">
+            <select aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value)} className={select}>
+              <option value="">Kind</option>
+              <option value="expense">Spending</option>
+              <option value="income">Income</option>
+              <option value="transfer">Transfers</option>
+            </select>
+            <select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)} className={select}>
+              <option value="">Category</option>
+              {(summary?.categories ?? []).map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+            <select aria-label="Account" value={account} onChange={(e) => setAccount(e.target.value)} className={select}>
+              <option value="">Account</option>
+              {accounts.map((a) => (
+                <option key={a.account} value={a.account}>
+                  {a.account}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
         {isLoading ? (
-          <div className="h-64 rounded-md bg-muted animate-pulse" />
-        ) : (
-          <section className="space-y-3">
-            <h2 className="text-base font-bold text-foreground">
-              Entries ({total})
-            </h2>
-
-            {transactions.length === 0 ? (
-              <p className="text-sm text-muted-foreground py-6">
-                No matching transactions found.
-              </p>
-            ) : (
-              <div className="divide-y divide-border">
-                {transactions.map((tx) => (
-                  <div
-                    key={tx.id}
-                    className="flex items-center justify-between min-h-14 py-3 gap-3"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-foreground capitalize truncate">
-                        {tx.description.toLowerCase()}
-                      </p>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {tx.category_name} • {tx.date}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span className="text-sm font-mono tabular-nums font-bold text-foreground">
-                        {formatNPR(tx.amount)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(tx.id)}
-                        aria-label={`Delete ${tx.description}`}
-                        className="flex items-center justify-center min-h-11 min-w-11 lg:min-h-8 lg:min-w-8 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
+          <div className="h-64 rounded-2xl bg-muted animate-pulse" aria-label="Loading entries" />
+        ) : error ? (
+          <p role="alert" className="py-8 text-sm text-destructive">
+            {errorMessage(error, "Could not load your entries.")}
+          </p>
+        ) : items.length === 0 ? (
+          <Card className="py-10 text-center space-y-4">
+            <p className="text-sm text-muted-foreground">
+              {filtered ? "Nothing matches these filters." : `Nothing written down${month ? ` in ${month.name}` : ""} yet.`}
+            </p>
+            {!filtered && (
+              <button
+                type="button"
+                onClick={() => openQuickAdd()}
+                className="inline-flex items-center gap-2 h-11 px-5 rounded-full bg-primary text-primary-foreground text-sm font-medium cursor-pointer"
+              >
+                <Plus className="size-4" />
+                Add an entry
+              </button>
             )}
+          </Card>
+        ) : (
+          <Card className="px-2 py-4">
+            <TransactionList items={items} currencies={currencies} />
             <Pagination
               mode="infinite"
               hasMore={hasMore}
               isFetchingNextPage={isFetchingMore}
               onLoadMore={fetchMore}
-              loadedCount={transactions.length}
+              loadedCount={items.length}
               totalCount={total}
-              itemLabel="transactions"
+              itemLabel="entries"
             />
-          </section>
+          </Card>
         )}
       </div>
-
-      <UploadModal
-        isOpen={isUploadOpen}
-        onClose={() => setIsUploadOpen(false)}
-        onUpload={handleFileUpload}
-      />
-      <TransactionModal
-        isOpen={isManualOpen}
-        onClose={() => setIsManualOpen(false)}
-      />
     </AppShell>
   );
 }

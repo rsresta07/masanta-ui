@@ -1,7 +1,6 @@
 "use client";
 
-import { splitExpenses } from "../../lib/money";
-import { bucketTargets } from "../../lib/buckets";
+import { bucketLabel, bucketTargets, suggestBudget } from "../../lib/buckets";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -11,13 +10,21 @@ import {
   Save,
   Trash2,
   Undo2,
-  X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
+import { totalInNPR } from "../../lib/currency";
+import { openQuickAdd } from "../../lib/quickAddEvent";
 import { AppShell } from "../../components/AppShell";
+import { BudgetCard } from "../../components/BudgetCard";
+import { Card } from "../../components/Card";
+import { CategoryIcon } from "../../components/CategoryIcon";
+import { useRefreshMoney } from "../../components/EntrySheet";
+import { Sheet } from "../../components/Sheet";
+import { SpendingBreakdown } from "../../components/SpendingBreakdown";
 import { SearchInput } from "../../components/SearchInput";
 import {
   createBudgetMonth,
+  createEntries,
   errorMessage,
   getAllAllowances,
   getBudgetCalendar,
@@ -37,10 +44,10 @@ import {
   formatNPR,
   formatShortDate,
   parseAmount,
+  todayISO,
 } from "../../lib/format";
 
 const BUCKETS = ["Fundamentals", "Fun Bucket", "Future You"] as const;
-const INCOME_PRESETS = ["Salary", "Investment", "Shops", "Freelance", "Bonus"];
 const inputClass =
   "h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm";
 const amountClass = `${inputClass} font-mono tabular-nums`;
@@ -54,6 +61,7 @@ interface Draft {
 
 export default function WorkbookPage() {
   const queryClient = useQueryClient();
+  const refreshMoney = useRefreshMoney();
   const { data, isLoading, error: loadError } = useQuery({
     queryKey: ["budget-workspace"],
     queryFn: getBudgetWorkspace,
@@ -72,6 +80,7 @@ export default function WorkbookPage() {
     : undefined;
 
   const [search, setSearch] = useState("");
+  const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -85,14 +94,6 @@ export default function WorkbookPage() {
     incomes?: IncomeItem[];
   } | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const [newCatName, setNewCatName] = useState("");
-  const [newCatBucket, setNewCatBucket] = useState<string>("Fundamentals");
-  const [bucketTouched, setBucketTouched] = useState(false);
-  const [newCatAmt, setNewCatAmt] = useState("");
-  const [newIncSource, setNewIncSource] = useState("");
-  const [newIncAmt, setNewIncAmt] = useState("");
-  const categoryInput = useRef<HTMLInputElement>(null);
 
   const [isAddMonthOpen, setIsAddMonthOpen] = useState(false);
   const { data: calendar, isFetching: calendarLoading } = useQuery({
@@ -116,36 +117,10 @@ export default function WorkbookPage() {
   const expenses = useMemo(() => activeMonth?.expenses ?? [], [activeMonth]);
   const incomes = useMemo(() => activeMonth?.incomes ?? [], [activeMonth]);
 
-  const { spent: totalExpense, saved: totalSaved } = useMemo(
-    () => splitExpenses(expenses),
-    [expenses],
-  );
   const incomeTotal = incomes.length
     ? incomes.reduce((s, i) => s + i.amount, 0)
     : (activeMonth?.total_net_income ?? 0);
   const startingBalance = activeMonth?.starting_balance ?? 0;
-  const left = startingBalance + incomeTotal - totalExpense - totalSaved;
-
-  // Category -> most-used bucket, so typing "Groceries" picks "Fundamentals" on its own.
-  const knownCategories = useMemo(() => {
-    const counts = new Map<string, Map<string, number>>();
-    const display = new Map<string, string>();
-    for (const m of months) {
-      for (const e of m.expenses ?? []) {
-        const key = e.category.toLowerCase();
-        display.set(key, display.get(key) ?? e.category);
-        const perBucket = counts.get(key) ?? new Map<string, number>();
-        perBucket.set(e.bucket, (perBucket.get(e.bucket) ?? 0) + 1);
-        counts.set(key, perBucket);
-      }
-    }
-    const result = new Map<string, { name: string; bucket: string }>();
-    for (const [key, perBucket] of counts) {
-      const best = [...perBucket.entries()].sort((a, b) => b[1] - a[1])[0][0];
-      result.set(key, { name: display.get(key) ?? key, bucket: best });
-    }
-    return result;
-  }, [months]);
 
   const visibleExpenses = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -174,18 +149,6 @@ export default function WorkbookPage() {
     });
   }, [activeMonth, expenses]);
 
-  // What you can spend each remaining day without touching the savings still owed to "Future You".
-  const savingsStillOwed = Math.max(
-    0,
-    (bucketStats.find((b) => b.bucket === "Future You")?.target ?? 0) -
-      (bucketStats.find((b) => b.bucket === "Future You")?.spent ?? 0),
-  );
-  const spendable = left - savingsStillOwed;
-  const safePerDay =
-    activeMonth?.is_current && activeMonth.days_left > 0
-      ? spendable / activeMonth.days_left
-      : null;
-
   // Warnings: 80% / 100% of a bucket target or a category limit, plus unusual spending.
   const { data: insights } = useQuery({
     queryKey: ["insights"],
@@ -206,8 +169,14 @@ export default function WorkbookPage() {
     ];
   }, [activeMonth, bucketStats, allowances, insights]);
 
+  // When the accounts hold exactly what is left, the starting money is right and the gap is a
+  // correction made outside income and spending (imports have these), so there is nothing to fix.
+  const inAccounts = totalInNPR(activeMonth?.accounts ?? [], data?.rates ?? { NPR: 1 }).total;
+  const accountsAgree =
+    (activeMonth?.accounts.length ?? 0) > 0 &&
+    Math.abs(inAccounts - (activeMonth?.closing_balance ?? 0)) < 1;
   const carryMismatch =
-    activeMonth && previousMonth
+    activeMonth && previousMonth && !accountsAgree
       ? Math.abs(activeMonth.starting_balance - previousMonth.closing_balance) >=
         0.5
       : false;
@@ -220,7 +189,6 @@ export default function WorkbookPage() {
   const refresh = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: ["budget-workspace"] }),
-      queryClient.invalidateQueries({ queryKey: ["xlsx-prediction"] }),
       queryClient.invalidateQueries({ queryKey: ["insights"] }),
       queryClient.invalidateQueries({ queryKey: ["allowances"] }),
     ]);
@@ -266,41 +234,6 @@ export default function WorkbookPage() {
     undoTimer.current = setTimeout(() => setUndo(null), 8000);
   };
 
-  const handleCategoryChange = (value: string) => {
-    setNewCatName(value);
-    const known = knownCategories.get(value.trim().toLowerCase());
-    if (known && !bucketTouched) setNewCatBucket(known.bucket);
-  };
-
-  const handleAddExpense = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const amt = parseAmount(newCatAmt);
-    const name = newCatName.trim();
-    if (!activeMonth) return;
-    if (!name) return flash("error", "Enter a category, e.g. Groceries.");
-    if (!(amt > 0)) return flash("error", "Enter an amount greater than zero.");
-
-    const idx = expenses.findIndex(
-      (x) =>
-        x.category.toLowerCase() === name.toLowerCase() &&
-        x.bucket === newCatBucket,
-    );
-    const next =
-      idx >= 0
-        ? expenses.map((x, i) =>
-            i === idx ? { ...x, amount: x.amount + amt } : x,
-          )
-        : [...expenses, { category: name, bucket: newCatBucket, amount: amt }];
-
-    if (await save({ expenses: next })) {
-      setMessage(null);
-      setNewCatName("");
-      setNewCatAmt("");
-      setBucketTouched(false);
-      categoryInput.current?.focus();
-    }
-  };
-
   const handleEditExpenseAmount = async (
     target: CategoryExpense,
     raw: string,
@@ -327,28 +260,6 @@ export default function WorkbookPage() {
     }
   };
 
-  const handleAddIncome = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const amt = parseAmount(newIncAmt);
-    const src = newIncSource.trim();
-    if (!activeMonth) return;
-    if (!src) return flash("error", "Enter an income source, e.g. Salary.");
-    if (!(amt > 0)) return flash("error", "Enter an amount greater than zero.");
-
-    const idx = incomes.findIndex(
-      (i) => i.source.toLowerCase() === src.toLowerCase(),
-    );
-    const next =
-      idx >= 0
-        ? incomes.map((i, n) => (n === idx ? { ...i, amount: i.amount + amt } : i))
-        : [...incomes, { source: src, amount: amt }];
-    if (await save({ incomes: next })) {
-      setMessage(null);
-      setNewIncSource("");
-      setNewIncAmt("");
-    }
-  };
-
   const handleEditIncomeAmount = async (index: number, raw: string) => {
     const amt = parseAmount(raw);
     if (!(amt >= 0)) return flash("error", "Amounts must be a number, 0 or more.");
@@ -366,10 +277,34 @@ export default function WorkbookPage() {
     }
   };
 
+  // Entries added here are dated inside the month being looked at.
+  const entryDate = !activeMonth || activeMonth.is_current ? undefined : activeMonth.start_date.slice(0, 10);
+
   const handleCopyIncome = async () => {
     if (!previousMonth || previousMonth.incomes.length === 0) return;
-    if (await save({ incomes: previousMonth.incomes })) {
+    setSaving(true);
+    try {
+      await createEntries(
+        previousMonth.incomes
+          .filter((i) => i.amount > 0)
+          .map((i) => ({
+            kind: "income",
+            category: i.source,
+            name: "",
+            amount: i.amount,
+            date: entryDate ?? todayISO(),
+            account: "",
+            to_account: "",
+            bucket: "",
+            note: "",
+          })),
+      );
+      await refreshMoney();
       flash("ok", `Copied income from ${previousMonth.name}.`);
+    } catch (e) {
+      flash("error", errorMessage(e, "Could not copy the income."));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -470,7 +405,7 @@ export default function WorkbookPage() {
       <button
         type="button"
         onClick={() => setIsAddMonthOpen(true)}
-        className="flex items-center gap-2 h-11 lg:h-9 px-3.5 rounded-md bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer"
+        className="flex items-center gap-2 h-11 lg:h-9 px-3.5 rounded-full bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer"
       >
         <CalendarPlus className="size-4" />
         <span>Add month</span>
@@ -480,7 +415,7 @@ export default function WorkbookPage() {
 
   return (
     <AppShell
-      title="Nepali Monthly Workbook"
+      title="Budget"
       subtitle={
         activeMonth
           ? `${activeMonth.name} • ${formatDateRange(activeMonth.start_date, activeMonth.end_date)} • ${formatDaysLeft(activeMonth.days_left, activeMonth.days)}`
@@ -511,81 +446,10 @@ export default function WorkbookPage() {
           No months yet. Reload this page to start the current Nepali month.
         </p>
       ) : (
-        <div className="space-y-8">
-          {/* Overview */}
-          <section className="space-y-4 pb-6 border-b border-border">
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-6">
-              <div>
-                <p className="text-xs text-muted-foreground">
-                  {previousMonth ? "Carried over" : "Starting balance"}
-                </p>
-                <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-foreground mt-1">
-                  {formatNPR(startingBalance)}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Income</p>
-                <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-primary mt-1">
-                  {formatNPR(incomeTotal)}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Spent</p>
-                <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-foreground mt-1">
-                  {formatNPR(totalExpense)}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Saved (Future You)</p>
-                <p className="text-xl lg:text-2xl font-mono tabular-nums font-bold text-primary mt-1">
-                  {formatNPR(totalSaved)}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">
-                  Left (carries to next month)
-                </p>
-                <p
-                  className={`text-xl lg:text-2xl font-mono tabular-nums font-bold mt-1 ${
-                    left >= 0 ? "text-primary" : "text-destructive"
-                  }`}
-                >
-                  {formatNPR(left)}
-                </p>
-              </div>
-            </div>
+        <div className="space-y-4 max-w-4xl mx-auto">
+          <BudgetCard month={activeMonth} outlook={activeMonth.is_current ? data?.outlook : null} />
 
-            {safePerDay !== null && activeMonth && (
-              <p
-                className={`text-sm ${safePerDay >= 0 ? "text-foreground" : "text-destructive"}`}
-              >
-                {safePerDay >= 0 ? (
-                  <>
-                    You can safely spend{" "}
-                    <span className="font-mono tabular-nums font-bold">
-                      {formatNPR(safePerDay)}
-                    </span>{" "}
-                    a day for the next {activeMonth.days_left}{" "}
-                    {activeMonth.days_left === 1 ? "day" : "days"}.
-                  </>
-                ) : (
-                  <>
-                    You are{" "}
-                    <span className="font-mono tabular-nums font-bold">
-                      {formatNPR(-spendable)}
-                    </span>{" "}
-                    over what is available this month.
-                  </>
-                )}
-                {savingsStillOwed > 0 && (
-                  <span className="text-muted-foreground">
-                    {" "}
-                    (<span className="amt">{formatNPR(savingsStillOwed)}</span> is kept back for Future You.)
-                  </span>
-                )}
-              </p>
-            )}
-
+          <Card className="space-y-4 empty:hidden">
             {alerts.map((a) => (
               <p
                 key={a.key}
@@ -613,7 +477,7 @@ export default function WorkbookPage() {
                   type="button"
                   onClick={handleSyncCarryOver}
                   disabled={saving}
-                  className="h-9 px-3 rounded-md bg-secondary text-secondary-foreground text-xs font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+                  className="h-9 px-3 rounded-full bg-secondary text-secondary-foreground text-xs font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
                 >
                   Use <span className="amt">{formatNPR(previousMonth.closing_balance)}</span>
                 </button>
@@ -629,7 +493,7 @@ export default function WorkbookPage() {
               <ChevronDown
                 className={`size-4 transition-transform duration-200 ${summaryOpen ? "rotate-180" : ""}`}
               />
-              <span>Correct balance &amp; budget</span>
+              <span>Change budget or starting money</span>
             </button>
 
             {summaryOpen && (
@@ -698,32 +562,54 @@ export default function WorkbookPage() {
                       }
                       className={`w-full ${amountClass}`}
                     />
+                    {(() => {
+                      const incomeNow = activeDraft?.income !== undefined ? parseAmount(activeDraft.income) : incomeTotal;
+                      const startNow = activeDraft?.startingBalance !== undefined ? parseAmount(activeDraft.startingBalance) : startingBalance;
+                      if (Number.isNaN(incomeNow) || Number.isNaN(startNow)) return null;
+                      const suggested = suggestBudget({
+                        ...activeMonth,
+                        starting_balance: startNow,
+                        total_net_income: incomeNow,
+                      });
+                      if (suggested <= 0 || suggested === activeMonth.budget) return null;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraft({ ...activeDraft, monthId: activeMonth.id, budget: String(suggested) })
+                          }
+                          className="mt-1.5 text-xs text-primary hover:opacity-80 cursor-pointer text-left"
+                        >
+                          Suggested {formatNPR(suggested)}: {activeMonth.goal_fundamentals_pct + activeMonth.goal_fun_pct}% of
+                          income plus carry-over. Use it
+                        </button>
+                      );
+                    })()}
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={handleSaveSummary}
                   disabled={saving || !activeDraft}
-                  className="flex items-center gap-1.5 h-11 lg:h-9 px-3.5 rounded-md bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+                  className="flex items-center gap-1.5 h-11 lg:h-9 px-3.5 rounded-full bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
                 >
                   <Save className="size-4" />
                   <span>{saving ? "Saving..." : "Save"}</span>
                 </button>
               </div>
             )}
-          </section>
+          </Card>
 
           {/* Bucket targets */}
-          <section className="space-y-4 pb-6 border-b border-border">
+          <Card className="space-y-4">
             <div>
               <h2 className="text-base font-bold text-foreground">
-                Bucket targets ({activeMonth.goal_fundamentals_pct} /{" "}
-                {activeMonth.goal_fun_pct} / {activeMonth.goal_future_pct})
+                Needs, wants and savings
               </h2>
               <p className="text-xs text-muted-foreground mt-0.5">
                 {activeMonth.budget > 0
-                  ? "Future You is a share of income plus carry-over. Fundamentals and Fun split your budget. Change the split in Settings."
-                  : "Set a monthly budget under “Correct balance & budget” to see targets."}
+                  ? "Savings is a share of your income plus what you started with. Needs and wants split your budget. Change this in Settings."
+                  : "Set a monthly budget under “Change budget or starting money” to see how much each should get."}
               </p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -741,7 +627,7 @@ export default function WorkbookPage() {
                   <div key={bucket} className="space-y-1.5">
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="text-sm font-medium text-foreground">
-                        {bucket} ({bt.pct}%)
+                        {bucketLabel(bucket)}
                       </span>
                       <span className="text-xs font-mono tabular-nums text-muted-foreground">
                         {formatNPR(spentAmt)} / {formatNPR(targetAmt)}
@@ -761,166 +647,53 @@ export default function WorkbookPage() {
                 );
               })}
             </div>
-          </section>
-
-          {/* Income */}
-          <section className="space-y-4 pb-6 border-b border-border">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-base font-bold text-foreground">
-                Income ({activeMonth.name})
-              </h2>
-              {incomes.length === 0 &&
-                previousMonth &&
-                previousMonth.incomes.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleCopyIncome}
-                    disabled={saving}
-                    className="h-9 px-3 rounded-md bg-secondary text-secondary-foreground text-xs font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
-                  >
-                    Copy from {previousMonth.name}
-                  </button>
-                )}
-            </div>
-
-            <form
-              onSubmit={handleAddIncome}
-              className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 max-w-2xl"
-            >
-              <input
-                type="text"
-                list="income-presets"
-                placeholder="Source (e.g. Salary)"
-                value={newIncSource}
-                onChange={(e) => setNewIncSource(e.target.value)}
-                className={inputClass}
-              />
-              <datalist id="income-presets">
-                {INCOME_PRESETS.map((p) => (
-                  <option key={p} value={p} />
-                ))}
-              </datalist>
-              <input
-                type="text"
-                inputMode="decimal"
-                placeholder="Amount (NPR)"
-                value={newIncAmt}
-                onChange={(e) => setNewIncAmt(e.target.value)}
-                className={amountClass}
-              />
-              <button
-                type="submit"
-                disabled={saving}
-                className="flex items-center justify-center gap-1.5 h-11 lg:h-9 px-3.5 rounded-md bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
-              >
-                <Plus className="size-4" />
-                <span>Add income</span>
-              </button>
-            </form>
-
-            {incomes.length > 0 && (
-              <div className="divide-y divide-border">
-                {incomes.map((inc, idx) => (
-                  <div
-                    key={`${activeMonth.id}-${inc.source}-${inc.amount}`}
-                    className="flex items-center justify-between min-h-12 py-2 gap-3"
-                  >
-                    <span className="text-sm font-medium text-foreground">
-                      {inc.source}
-                    </span>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        aria-label={`${inc.source} amount`}
-                        defaultValue={String(inc.amount)}
-                        onBlur={(e) => handleEditIncomeAmount(idx, e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") e.currentTarget.blur();
-                        }}
-                        className={`w-28 text-right ${amountClass} text-primary`}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveIncome(idx)}
-                        aria-label={`Remove ${inc.source}`}
-                        className="flex items-center justify-center min-h-9 min-w-9 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
+          </Card>
 
           {/* Expenses */}
-          <section className="space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <h2 className="text-base font-bold text-foreground">
-                Expenses ({activeMonth.name} • {expenses.length})
-              </h2>
+          <Card className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-base font-bold text-foreground">Where it went</h2>
+              {expenses.length > 0 && (
+                <button
+                  type="button"
+                  aria-pressed={editing}
+                  onClick={() => setEditing((v) => !v)}
+                  className="h-10 px-4 rounded-full bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer"
+                >
+                  {editing ? "Done" : "Edit totals"}
+                </button>
+              )}
+            </div>
+
+            {!editing && expenses.length > 0 && <SpendingBreakdown expenses={expenses} />}
+            {expenses.length === 0 && (
+              <p className="text-sm text-muted-foreground">Nothing spent yet.</p>
+            )}
+
+              <button
+                type="button"
+                onClick={() => openQuickAdd("expense", entryDate)}
+                className="w-full sm:w-auto flex items-center justify-center gap-1.5 h-11 px-5 rounded-full bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer"
+              >
+                <Plus className="size-4" />
+                <span>Add spending</span>
+              </button>
+
+            {editing && expenses.length > 0 && (
+              <>
+            <p className="text-sm text-muted-foreground">
+              Type a new total for a category. Single entries under Transactions stay as they are, so to fix one purchase,
+              edit it there.
+            </p>
               {expenses.length > 5 && (
                 <SearchInput
                   value={search}
                   onChange={setSearch}
-                  placeholder="Search category or bucket..."
+                  placeholder="Search expenses..."
                   className="sm:max-w-xs"
                 />
               )}
-            </div>
 
-            <form
-              onSubmit={handleAddExpense}
-              className="grid grid-cols-1 sm:grid-cols-[1.4fr_1fr_1fr_auto] gap-3 max-w-3xl"
-            >
-              <input
-                ref={categoryInput}
-                type="text"
-                list="known-categories"
-                placeholder="Category (e.g. Groceries)"
-                value={newCatName}
-                onChange={(e) => handleCategoryChange(e.target.value)}
-                className={inputClass}
-              />
-              <datalist id="known-categories">
-                {[...knownCategories.values()].map((c) => (
-                  <option key={c.name} value={c.name} />
-                ))}
-              </datalist>
-              <select
-                aria-label="Bucket"
-                value={newCatBucket}
-                onChange={(e) => {
-                  setNewCatBucket(e.target.value);
-                  setBucketTouched(true);
-                }}
-                className={inputClass}
-              >
-                {BUCKETS.map((b) => (
-                  <option key={b} value={b}>
-                    {b}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                inputMode="decimal"
-                placeholder="Amount (NPR)"
-                value={newCatAmt}
-                onChange={(e) => setNewCatAmt(e.target.value)}
-                className={amountClass}
-              />
-              <button
-                type="submit"
-                disabled={saving}
-                className="flex items-center justify-center gap-1.5 h-11 lg:h-9 px-3.5 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
-              >
-                <Plus className="size-4" />
-                <span>Add</span>
-              </button>
-            </form>
 
             {visibleExpenses.length === 0 ? (
               <p className="text-sm text-muted-foreground py-4">
@@ -940,7 +713,7 @@ export default function WorkbookPage() {
                         {exp.category}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {exp.bucket}
+                        {bucketLabel(exp.bucket)}
                       </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
@@ -970,7 +743,76 @@ export default function WorkbookPage() {
                 ))}
               </div>
             )}
-          </section>
+              </>
+            )}
+          </Card>
+
+          {/* Income */}
+          <Card className="space-y-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-base font-bold text-foreground">
+                Income
+              </h2>
+              {incomes.length === 0 &&
+                previousMonth &&
+                previousMonth.incomes.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleCopyIncome}
+                    disabled={saving}
+                    className="h-9 px-3 rounded-full bg-secondary text-secondary-foreground text-xs font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
+                  >
+                    Copy from {previousMonth.name}
+                  </button>
+                )}
+            </div>
+
+              <button
+                type="button"
+                onClick={() => openQuickAdd("income", entryDate)}
+                className="w-full sm:w-auto flex items-center justify-center gap-1.5 h-11 px-5 rounded-full bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer"
+              >
+                <Plus className="size-4" />
+                <span>Add income</span>
+              </button>
+
+            {incomes.length > 0 && (
+              <div className="divide-y divide-border">
+                {incomes.map((inc, idx) => (
+                  <div
+                    key={`${activeMonth.id}-${inc.source}-${inc.amount}`}
+                    className="flex items-center justify-between min-h-12 py-2 gap-3"
+                  >
+                    <span className="flex items-center gap-3 min-w-0 text-sm font-medium text-foreground">
+                      <CategoryIcon name={inc.source} />
+                      <span className="truncate">{inc.source}</span>
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        aria-label={`${inc.source} amount`}
+                        defaultValue={String(inc.amount)}
+                        onBlur={(e) => handleEditIncomeAmount(idx, e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") e.currentTarget.blur();
+                        }}
+                        className={`w-28 text-right ${amountClass} text-primary`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveIncome(idx)}
+                        aria-label={`Remove ${inc.source}`}
+                        className="flex items-center justify-center min-h-9 min-w-9 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="size-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
         </div>
       )}
 
@@ -997,78 +839,41 @@ export default function WorkbookPage() {
         )}
       </AnimatePresence>
 
-      {/* Add month: bottom sheet on mobile, dialog on desktop */}
-      <AnimatePresence>
-        {isAddMonthOpen && (
-          <div className="fixed inset-0 z-50 flex items-end lg:items-center justify-center lg:p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
-              onClick={() => setIsAddMonthOpen(false)}
-              className="absolute inset-0 bg-black/30 backdrop-blur-xs"
-            />
-            <motion.div
-              initial={{ opacity: 0, y: 24 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 24 }}
-              transition={{ duration: 0.18 }}
-              role="dialog"
-              aria-label="Add a Nepali month"
-              className="relative w-full lg:max-w-md max-h-[90dvh] overflow-y-auto rounded-t-xl lg:rounded-xl bg-popover text-popover-foreground border-t lg:border border-border shadow-lg p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] lg:pb-6"
-            >
-              <div className="lg:hidden h-1 w-9 rounded-full bg-muted-foreground/30 mx-auto mb-4" />
-              <div className="flex items-start justify-between mb-4">
-                <div>
-                  <h2 className="text-lg font-bold text-balance">Add a month</h2>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Each new Nepali month starts on its own. Use this to fill a
-                    gap or prepare next month — balances carry over.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsAddMonthOpen(false)}
-                  aria-label="Close"
-                  className="flex items-center justify-center min-h-9 min-w-9 rounded-md text-muted-foreground hover:bg-accent cursor-pointer"
-                >
-                  <X className="size-4" />
-                </button>
-              </div>
-
-              {calendarLoading && !calendar ? (
-                <div className="space-y-2">
-                  <div className="h-12 rounded-md bg-muted animate-pulse" />
-                  <div className="h-12 rounded-md bg-muted animate-pulse" />
-                </div>
-              ) : addableMonths.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-4">
-                  Every month up to next month is already in your workbook.
-                </p>
-              ) : (
-                <div className="divide-y divide-border">
-                  {addableMonths.map((m) => (
-                    <button
-                      key={m.name}
-                      type="button"
-                      disabled={saving}
-                      onClick={() => handleAddMonth(m.bs_year, m.bs_month)}
-                      className="w-full flex items-center justify-between gap-3 min-h-14 py-2 text-left hover:bg-accent/50 active:bg-muted/50 transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      <span className="text-sm font-medium">{m.name}</span>
-                      <span className="text-xs text-muted-foreground tabular-nums">
-                        {formatShortDate(m.start_date)} →{" "}
-                        {formatShortDate(m.end_date)} · {m.days} days
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </motion.div>
+      <Sheet
+        open={isAddMonthOpen}
+        onClose={() => setIsAddMonthOpen(false)}
+        title="Add a month"
+        subtitle="Each new Nepali month starts on its own. Use this to fill a gap or prepare next month; balances carry over."
+      >
+        {calendarLoading && !calendar ? (
+          <div className="space-y-2">
+            <div className="h-12 rounded-md bg-muted animate-pulse" />
+            <div className="h-12 rounded-md bg-muted animate-pulse" />
+          </div>
+        ) : addableMonths.length === 0 ? (
+          <p className="text-sm text-muted-foreground py-4">
+            Every month up to next month is already added.
+          </p>
+        ) : (
+          <div className="divide-y divide-border">
+            {addableMonths.map((m) => (
+              <button
+                key={m.name}
+                type="button"
+                disabled={saving}
+                onClick={() => handleAddMonth(m.bs_year, m.bs_month)}
+                className="w-full flex items-center justify-between gap-3 min-h-14 py-2 text-left hover:bg-accent/50 active:bg-muted/50 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <span className="text-sm font-medium">{m.name}</span>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {formatShortDate(m.start_date)} →{" "}
+                  {formatShortDate(m.end_date)} · {m.days} days
+                </span>
+              </button>
+            ))}
           </div>
         )}
-      </AnimatePresence>
+      </Sheet>
     </AppShell>
   );
 }

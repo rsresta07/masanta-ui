@@ -1,11 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { Tabs } from "../../components/Tabs";
+import { Card } from "../../components/Card";
 import { AppShell } from "../../components/AppShell";
 import { CashFlowView } from "../../components/planner/CashFlowView";
 import { DebtsView } from "../../components/planner/DebtsView";
 import { NetWorthView } from "../../components/planner/NetWorthView";
 import { TagsView } from "../../components/planner/TagsView";
+import { YearView } from "../../components/planner/YearView";
 import { WhatIfView } from "../../components/planner/WhatIfView";
 
 const TABS = [
@@ -14,6 +17,7 @@ const TABS = [
   { key: "cashflow", label: "Cash flow" },
   { key: "debts", label: "Debts" },
   { key: "tags", label: "Tags" },
+  { key: "year", label: "Year" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 
@@ -29,29 +33,15 @@ export default function PlannerPage() {
       title="Planner"
       subtitle="See where your money is heading and try changes before you make them."
     >
-      <div className="space-y-8">
-        <div className="flex gap-1 p-1 rounded-lg bg-muted overflow-x-auto max-w-full w-fit">
-          {TABS.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => setTab(t.key)}
-              className={`h-9 px-4 rounded-md text-sm font-medium transition cursor-pointer shrink-0 ${
-                tab === t.key
-                  ? "bg-background text-foreground shadow-2xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+      <div className="space-y-4">
+        <Tabs label="Planner" tabs={TABS} value={tab} onChange={setTab} />
 
-        {tab === "networth" && <NetWorthView />}
+        {tab === "networth" && <Card><NetWorthView /></Card>}
         {tab === "whatif" && <WhatIfView />}
-        {tab === "cashflow" && <CashFlowView />}
+        {tab === "cashflow" && <Card><CashFlowView /></Card>}
         {tab === "debts" && <DebtsView />}
-        {tab === "tags" && <TagsView />}
+        {tab === "tags" && <Card><TagsView /></Card>}
+        {tab === "year" && <YearView />}
       </div>
     </AppShell>
   );

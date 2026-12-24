@@ -2,51 +2,70 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  TrendingUp,
-  CalendarRange,
-  Receipt,
-  Target,
+  ArrowLeft,
   BarChart3,
-  Tags,
-  History,
-  Settings,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Sun,
-  Moon,
+  Compass,
   Eye,
   EyeOff,
-  LogOut,
+  FileUp,
+  History,
+  Home,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PieChart,
+  Plus,
+  Receipt,
+  Settings,
+  Tags,
+  Target,
   Wallet,
-  Compass,
+  type LucideIcon,
 } from "lucide-react";
 import { clsx } from "clsx";
-import { getMe, logoutUser } from "../api";
+import { getMe } from "../api";
+import { followDevice, useHiddenAmounts } from "../lib/prefs";
+import { openQuickAdd } from "../lib/quickAddEvent";
 import { Login } from "./Login";
-import { QuickActionFab } from "./QuickActionFab";
+import { ConfirmSheet } from "./ConfirmSheet";
+import { EyeButton } from "./EyeButton";
+import { MoreSheet } from "./MoreSheet";
+import { EntrySheet } from "./EntrySheet";
+import { OfflineSync } from "./OfflineSync";
+import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { SpendNotifier } from "./SpendNotifier";
 
-const DESKTOP_NAV_ITEMS = [
-  { href: "/", label: "Prediction", icon: TrendingUp },
-  { href: "/workbook", label: "Workbook", icon: CalendarRange },
-  { href: "/history", label: "History", icon: History },
-  { href: "/transactions", label: "Transactions", icon: Receipt },
-  { href: "/categories", label: "Categories", icon: Tags },
-  { href: "/savings", label: "Savings", icon: Target },
-  { href: "/charts", label: "Charts", icon: BarChart3 },
-  { href: "/planner", label: "Planner", icon: Compass },
-  { href: "/settings", label: "Settings", icon: Settings },
-] as const;
+export interface NavItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  hint?: string;
+}
 
-const MOBILE_NAV_ITEMS = [
-  DESKTOP_NAV_ITEMS[0],
-  DESKTOP_NAV_ITEMS[1],
-  DESKTOP_NAV_ITEMS[2],
-  DESKTOP_NAV_ITEMS[4],
-  DESKTOP_NAV_ITEMS[6],
+const MAIN_NAV: NavItem[] = [
+  { href: "/", label: "Home", icon: Home },
+  { href: "/transactions", label: "Transactions", icon: Receipt },
+  { href: "/workbook", label: "Budget", icon: PieChart },
+];
+
+/** Everything that is not in the mobile bar; the More sheet lists these. */
+const MORE_NAV: NavItem[] = [
+  { href: "/savings", label: "Goals", icon: Target, hint: "What you are saving for" },
+  { href: "/charts", label: "Insights", icon: BarChart3, hint: "Charts of where money goes" },
+  { href: "/history", label: "Past months", icon: History, hint: "See or fix earlier months" },
+  { href: "/planner", label: "Planner", icon: Compass, hint: "Upcoming bills, debts, net worth" },
+  { href: "/categories", label: "Categories", icon: Tags, hint: "Icons, colors and types" },
+  { href: "/import", label: "Import data", icon: FileUp, hint: "Cashew, bank CSV or Excel" },
+  { href: "/settings", label: "Settings", icon: Settings, hint: "Accounts, bills, limits, theme, sign out" },
+];
+
+const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
+  { label: "", items: [...MAIN_NAV, MORE_NAV[0]] },
+  { label: "Look back", items: [MORE_NAV[1], MORE_NAV[2]] },
+  { label: "Manage", items: MORE_NAV.slice(3) },
 ];
 
 interface AppShellProps {
@@ -59,91 +78,72 @@ interface AppShellProps {
 export function AppShell({ title, subtitle, actions, children }: AppShellProps) {
   const pathname = usePathname();
   const queryClient = useQueryClient();
+  const router = useRouter();
+  const [moreOpen, setMoreOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [theme, setTheme] = useState<"light" | "dark">(() => {
-    if (typeof window === "undefined") return "light";
-    return localStorage.getItem("theme") === "dark" ? "dark" : "light";
-  });
-
-  const [hidden, setHidden] = useState<boolean>(() => {
-    if (typeof window === "undefined") return false;
-    return localStorage.getItem("hide-amounts") === "1";
-  });
+  const { hidden, toggle: toggleHidden } = useHiddenAmounts();
 
   const {
     data: me,
     isLoading: authLoading,
     isError: authError,
-  } = useQuery({
-    queryKey: ["auth-me"],
-    queryFn: getMe,
-    retry: false,
-  });
+  } = useQuery({ queryKey: ["auth-me"], queryFn: getMe, retry: false });
 
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-    document.documentElement.classList.toggle("dark", theme === "dark");
-    if (typeof window !== "undefined") {
-      localStorage.setItem("theme", theme);
-    }
-  }, [theme]);
+  useEffect(followDevice, []);
 
-  useEffect(() => {
-    document.documentElement.classList.toggle("hide-amounts", hidden);
-    localStorage.setItem("hide-amounts", hidden ? "1" : "0");
-  }, [hidden]);
-
-  // Alt+B toggles the blur, handy when someone walks up behind you.
+  // Alt+B hides the amounts, handy when someone walks up behind you.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.altKey && e.key.toLowerCase() === "b") setHidden((h) => !h);
+      if (e.altKey && e.key.toLowerCase() === "b") toggleHidden();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
-  const handleLogout = async () => {
-    try {
-      await logoutUser();
-    } finally {
-      queryClient.clear();
-    }
-  };
+  }, [toggleHidden]);
 
   if (authLoading) {
     return (
       <div className="min-h-dvh flex items-center justify-center bg-background text-muted-foreground text-sm">
-        Checking session...
+        Opening your budget...
       </div>
     );
   }
 
   if (authError || !me?.user_id) {
-    return (
-      <Login
-        onLoginSuccess={() => {
-          queryClient.invalidateQueries({ queryKey: ["auth-me"] });
-        }}
-      />
-    );
+    return <Login onLoginSuccess={() => queryClient.invalidateQueries({ queryKey: ["auth-me"] })} />;
   }
+
+  const inMainNav = MAIN_NAV.some((i) => i.href === pathname);
+  const sideButton = clsx(
+    "w-full flex items-center gap-3 h-10 px-4 rounded-full text-sm font-medium text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors cursor-pointer",
+    collapsed && "justify-center px-0",
+  );
+  const mobileTab = (active: boolean) =>
+    clsx(
+      "flex flex-col items-center justify-center gap-1 min-h-11 transition-colors active:bg-muted/50",
+      active ? "text-primary" : "text-muted-foreground",
+    );
+  const mobileLink = (item: NavItem, active: boolean) => {
+    const Icon = item.icon;
+    return (
+      <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={mobileTab(active)}>
+        <Icon className="size-5" />
+        <span className="text-[11px] font-medium leading-none">{item.label}</span>
+      </Link>
+    );
+  };
 
   return (
     <div className="min-h-dvh flex bg-background text-foreground">
       <SpendNotifier />
-      {/* Desktop Collapsible Sidebar */}
       <aside
         className={clsx(
-          "hidden lg:flex flex-col shrink-0 border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-all duration-200 sticky top-0 h-dvh",
+          "hidden lg:flex flex-col shrink-0 bg-sidebar text-sidebar-foreground transition-all duration-200 sticky top-0 h-dvh",
           collapsed ? "w-16" : "w-60",
         )}
       >
-        <div className="h-14 flex items-center justify-between px-4 border-b border-sidebar-border">
+        <div className="h-14 flex items-center justify-between px-4">
           {!collapsed && (
-            <Link
-              href="/"
-              className="flex items-center gap-2.5 text-sm font-bold tracking-tight text-sidebar-foreground"
-            >
+            <Link href="/" className="flex items-center gap-2.5 text-sm font-bold tracking-tight">
               <Wallet className="size-5 text-sidebar-primary shrink-0" />
               <span className="truncate">Budget Predictor</span>
             </Link>
@@ -157,186 +157,119 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
               collapsed && "mx-auto",
             )}
           >
-            {collapsed ? (
-              <PanelLeftOpen className="size-4" />
-            ) : (
-              <PanelLeftClose className="size-4" />
-            )}
+            {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
           </button>
         </div>
 
-        <nav className="flex-1 p-2 space-y-1 overflow-y-auto">
-          {DESKTOP_NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = pathname === item.href;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                title={collapsed ? item.label : undefined}
-                className={clsx(
-                  "flex items-center gap-3 h-10 px-3 rounded-md text-sm font-medium transition-colors",
-                  active
-                    ? "bg-sidebar-accent text-sidebar-primary"
-                    : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                  collapsed && "justify-center px-0",
-                )}
-              >
-                <Icon className="size-5 shrink-0" />
-                {!collapsed && <span className="truncate">{item.label}</span>}
-              </Link>
-            );
-          })}
+        <nav aria-label="Primary navigation" className="flex-1 p-2 space-y-5 overflow-y-auto">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label || "main"} className="space-y-1">
+              {group.label && !collapsed && (
+                <p className="px-3 pb-1 text-xs text-muted-foreground">{group.label}</p>
+              )}
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const active = pathname === item.href;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    title={collapsed ? item.label : undefined}
+                    aria-current={active ? "page" : undefined}
+                    className={clsx(
+                      "flex items-center gap-3 h-11 px-4 rounded-full text-sm font-medium transition-colors",
+                      active
+                        ? "bg-sidebar-accent text-sidebar-primary font-bold"
+                        : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                      collapsed && "justify-center px-0",
+                    )}
+                  >
+                    <Icon className="size-5 shrink-0" />
+                    {!collapsed && <span className="truncate">{item.label}</span>}
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         <div className="p-2 border-t border-sidebar-border space-y-1">
-          <button
-            type="button"
-            onClick={() => setHidden((h) => !h)}
-            title="Hide amounts (Alt+B)"
-            aria-pressed={hidden}
-            className={clsx(
-              "w-full flex items-center gap-3 h-10 px-3 rounded-md text-sm font-medium text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors cursor-pointer",
-              collapsed && "justify-center px-0",
-            )}
-          >
+          <button type="button" onClick={toggleHidden} title="Alt+B" aria-pressed={hidden} className={sideButton}>
             {hidden ? <EyeOff className="size-5 shrink-0" /> : <Eye className="size-5 shrink-0" />}
             {!collapsed && <span>{hidden ? "Show amounts" : "Hide amounts"}</span>}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-            title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            className={clsx(
-              "w-full flex items-center gap-3 h-10 px-3 rounded-md text-sm font-medium text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors cursor-pointer",
-              collapsed && "justify-center px-0",
-            )}
-          >
-            {theme === "dark" ? (
-              <Sun className="size-5 shrink-0" />
-            ) : (
-              <Moon className="size-5 shrink-0" />
-            )}
-            {!collapsed && (
-              <span>{theme === "dark" ? "Light mode" : "Dark mode"}</span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleLogout}
-            title="Sign out"
-            className={clsx(
-              "w-full flex items-center gap-3 h-10 px-3 rounded-md text-sm font-medium text-destructive hover:bg-destructive/10 transition-colors cursor-pointer",
-              collapsed && "justify-center px-0",
-            )}
-          >
-            <LogOut className="size-5 shrink-0" />
-            {!collapsed && <span>Sign out</span>}
           </button>
         </div>
       </aside>
 
-      {/* Main Column */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Desktop Sticky Topbar */}
-        <header className="hidden lg:flex h-14 items-center justify-between px-8 border-b border-border bg-background/80 backdrop-blur-md sticky top-0 z-30">
+        <WorkspaceSwitcher />
+        <header className="hidden lg:flex min-h-14 items-center justify-between gap-4 px-8 bg-background/85 backdrop-blur-md sticky top-0 z-30">
           <div className="flex items-baseline gap-3 min-w-0">
-            <h1 className="text-lg font-bold text-foreground text-balance truncate">
-              {title}
-            </h1>
-            {subtitle && (
-              <span className="text-xs text-muted-foreground truncate">
-                {subtitle}
-              </span>
+            <h1 className="text-lg font-bold truncate">{title}</h1>
+            {subtitle && <span className="text-xs text-muted-foreground truncate">{subtitle}</span>}
+          </div>
+          {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
+        </header>
+
+        <header className="app-chrome lg:hidden flex min-h-14 pt-[env(safe-area-inset-top)] items-center justify-between gap-2 px-4 bg-background/85 backdrop-blur-md sticky top-0 z-30">
+          <div className="flex items-center gap-1 min-w-0">
+            {!inMainNav && (
+              <button
+                type="button"
+                onClick={() => (window.history.length > 1 ? router.back() : router.push("/"))}
+                aria-label="Back"
+                className="-ml-3 flex items-center justify-center size-11 rounded-md text-muted-foreground active:bg-muted/50"
+              >
+                <ArrowLeft className="size-5" />
+              </button>
             )}
+            <h1 className="text-base font-bold truncate">{title}</h1>
           </div>
-          {actions && <div className="flex items-center gap-2">{actions}</div>}
+{/* Home has the same button next to its big amount. */}
+          {pathname !== "/" && <EyeButton className="-mr-3" />}
         </header>
 
-        {/* Mobile Sticky Topbar */}
-        <header className="lg:hidden flex h-14 pt-[env(safe-area-inset-top)] items-center justify-between px-4 border-b border-border bg-background/80 backdrop-blur-md sticky top-0 z-30">
-          <div className="min-w-0">
-            <h1 className="text-base font-bold text-foreground text-balance truncate">
-              {title}
-            </h1>
-          </div>
-          <div className="flex items-center gap-1">
-            <Link
-              href="/planner"
-              aria-label="Planner"
-              className={clsx(
-                "flex items-center justify-center min-h-11 min-w-11 rounded-md active:bg-muted/50",
-                pathname === "/planner"
-                  ? "text-primary"
-                  : "text-muted-foreground",
-              )}
-            >
-              <Compass className="size-5" />
-            </Link>
-            <button
-              type="button"
-              onClick={() => setHidden((h) => !h)}
-              aria-label="Hide amounts"
-              aria-pressed={hidden}
-              className="flex items-center justify-center min-h-11 min-w-11 rounded-md text-muted-foreground active:bg-muted/50 cursor-pointer"
-            >
-              {hidden ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-              aria-label="Toggle theme"
-              className="flex items-center justify-center min-h-11 min-w-11 rounded-md text-muted-foreground active:bg-muted/50 cursor-pointer"
-            >
-              {theme === "dark" ? (
-                <Sun className="size-5" />
-              ) : (
-                <Moon className="size-5" />
-              )}
-            </button>
-          </div>
-        </header>
-
-        {/* Page Canvas */}
-        <main className="flex-1 w-full max-w-7xl mx-auto px-4 py-6 pb-24 lg:px-8 lg:py-8 lg:pb-12">
-          {actions && (
-            <div className="lg:hidden flex flex-wrap items-center gap-2 mb-6">
-              {actions}
-            </div>
-          )}
+        <main className="page-in flex-1 w-full max-w-6xl mx-auto px-4 py-3 pb-[calc(6.5rem+env(safe-area-inset-bottom))] lg:px-8 lg:py-8 lg:pb-24">
+          {actions && <div className="lg:hidden flex flex-wrap items-center gap-2 mb-6">{actions}</div>}
           {children}
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation (5 items) */}
       <nav
         aria-label="Primary navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 h-14 pb-[env(safe-area-inset-bottom)] border-t border-border bg-background/80 backdrop-blur-md grid grid-cols-5"
+        className="app-chrome lg:hidden fixed bottom-0 inset-x-0 z-30 pb-[env(safe-area-inset-bottom)] bg-card/95 shadow-lg backdrop-blur-md"
       >
-        {MOBILE_NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const active = pathname === item.href;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={clsx(
-                "flex flex-col items-center justify-center gap-0.5 min-w-11 min-h-11 transition-colors active:bg-muted/50",
-                active ? "text-primary" : "text-muted-foreground",
-              )}
-            >
-              <Icon className="size-5" />
-              <span className="text-[11px] font-medium leading-none">
-                {item.label}
-              </span>
-            </Link>
-          );
-        })}
+        <div className="grid grid-cols-5 h-16">
+          {mobileLink(MAIN_NAV[0], pathname === "/")}
+          {mobileLink(MAIN_NAV[1], pathname === MAIN_NAV[1].href)}
+          <button
+            type="button"
+            onClick={() => openQuickAdd()}
+            aria-label="Add spending or income"
+            className="flex items-center justify-center cursor-pointer"
+          >
+            <span className="flex items-center justify-center size-12 rounded-2xl bg-primary text-primary-foreground shadow-md active:scale-95 transition">
+              <Plus className="size-6" />
+            </span>
+          </button>
+          {mobileLink(MAIN_NAV[2], pathname === MAIN_NAV[2].href)}
+          <button
+            type="button"
+            onClick={() => setMoreOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={moreOpen}
+            className={clsx(mobileTab(!inMainNav || moreOpen), "cursor-pointer")}
+          >
+            <Menu className="size-5" />
+            <span className="text-[11px] font-medium leading-none">More</span>
+          </button>
+        </div>
       </nav>
 
-      <QuickActionFab />
+      <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} items={MORE_NAV} pathname={pathname} />
+      <EntrySheet />
+      <ConfirmSheet />
+      <OfflineSync />
     </div>
   );
 }
