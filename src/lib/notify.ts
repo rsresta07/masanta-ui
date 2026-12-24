@@ -29,8 +29,36 @@ export function disableNotifications(): void {
   if (typeof window !== "undefined") localStorage.setItem(ENABLED_KEY, "0");
 }
 
+export type ReminderKind = "bills" | "idle" | "summary";
+
+/** Reminders are on by default once notifications are; each kind has its own switch. */
+export function reminderEnabled(kind: ReminderKind): boolean {
+  if (typeof window === "undefined") return false;
+  return localStorage.getItem(`remind-${kind}`) !== "0";
+}
+
+export function setReminderEnabled(kind: ReminderKind, on: boolean): void {
+  if (typeof window !== "undefined") localStorage.setItem(`remind-${kind}`, on ? "1" : "0");
+}
+
+const LAST_ENTRY_KEY = "last-entry-at";
+
+/** Call after saving an entry; the idle reminder counts days from here. */
+export function markEntryNow(): void {
+  if (typeof window !== "undefined") localStorage.setItem(LAST_ENTRY_KEY, String(Date.now()));
+}
+
+/** When an entry was last saved on this device; the first call starts the clock so a new install is not nagged. */
+export function lastEntryAt(): number | null {
+  if (typeof window === "undefined") return null;
+  const raw = Number(localStorage.getItem(LAST_ENTRY_KEY));
+  if (Number.isFinite(raw) && raw > 0) return raw;
+  markEntryNow();
+  return null;
+}
+
 /** Shows a notification once per key (per device), so a warning is not repeated on every page load. */
-export function notifyOnce(key: string, body: string): void {
+export function notifyOnce(key: string, body: string, title = "Budget alert"): void {
   if (!notificationsEnabled()) return;
   let seen: string[] = [];
   try {
@@ -40,6 +68,6 @@ export function notifyOnce(key: string, body: string): void {
     seen = [];
   }
   if (seen.includes(key)) return;
-  new Notification("Budget alert", { body });
+  new Notification(title, { body });
   localStorage.setItem(SEEN_KEY, JSON.stringify([...seen, key].slice(-200)));
 }

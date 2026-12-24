@@ -1,5 +1,5 @@
 import type { Allowance, BudgetMonth, Insights } from "../api";
-import { bucketTargets } from "./buckets";
+import { bucketLabel, bucketTargets } from "./buckets";
 import { formatNPR } from "./format";
 
 export const SPENDING_BUCKETS = ["Fundamentals", "Fun Bucket"] as const;
@@ -51,7 +51,7 @@ export function bucketAlerts(
       out.push({
         key: `${monthId}:${b.bucket}:100`,
         level: "over",
-        text: `${b.bucket} is over its target by ${formatNPR(b.spent - b.target)}.`,
+        text: `${bucketLabel(b.bucket)} is over its target by ${formatNPR(b.spent - b.target)}.`,
       });
     } else {
       const early = elapsed < 0.5;
@@ -59,8 +59,8 @@ export function bucketAlerts(
         key: `${monthId}:${b.bucket}:80`,
         level: "warn",
         text: early
-          ? `${b.bucket} has used ${Math.round(b.ratio * 100)}% of its target and the month is only ${Math.round(elapsed * 100)}% over.`
-          : `${b.bucket} has used ${Math.round(b.ratio * 100)}% of its target.`,
+          ? `${bucketLabel(b.bucket)} has used ${Math.round(b.ratio * 100)}% of its target and the month is only ${Math.round(elapsed * 100)}% over.`
+          : `${bucketLabel(b.bucket)} has used ${Math.round(b.ratio * 100)}% of its target.`,
       });
     }
   }

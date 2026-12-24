@@ -41,6 +41,7 @@ export function useInfiniteList<T, S = unknown>(
     summary: first?.summary,
     isLoading: query.isLoading,
     isError: query.isError,
+    error: query.error,
     hasMore: !!query.hasNextPage,
     isFetchingMore: query.isFetchingNextPage,
     fetchMore: () => void query.fetchNextPage(),

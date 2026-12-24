@@ -3,42 +3,44 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: oklch(0.9730 0.0051 145.5365);
-  --foreground: oklch(0.3119 0.0156 145.1882);
+  color-scheme: light;
+  --background: oklch(0.9650 0.0120 156);
+  --foreground: oklch(0.2450 0.0180 160);
   --card: oklch(1.0000 0 0);
-  --card-foreground: oklch(0.3119 0.0156 145.1882);
+  --card-foreground: oklch(0.2450 0.0180 160);
   --popover: oklch(1.0000 0 0);
-  --popover-foreground: oklch(0.3119 0.0156 145.1882);
-  --primary: oklch(0.6104 0.0653 144.7235);
+  --popover-foreground: oklch(0.2450 0.0180 160);
+  --primary: oklch(0.4650 0.0950 158);
   --primary-foreground: oklch(1.0000 0 0);
-  --secondary: oklch(0.9269 0.0187 137.7972);
-  --secondary-foreground: oklch(0.3119 0.0156 145.1882);
-  --muted: oklch(0.9409 0.0085 145.5074);
-  --muted-foreground: oklch(0.5106 0.0296 145.1259);
-  --accent: oklch(0.7338 0.0343 145.2152);
-  --accent-foreground: oklch(1.0000 0 0);
-  --destructive: oklch(0.5156 0.1123 21.7640);
+  --secondary: oklch(0.9380 0.0180 156);
+  --secondary-foreground: oklch(0.2900 0.0350 158);
+  --muted: oklch(0.9500 0.0070 156);
+  --muted-foreground: oklch(0.4800 0.0180 158);
+  --accent: oklch(0.9380 0.0180 156);
+  --accent-foreground: oklch(0.2900 0.0350 158);
+  --destructive: oklch(0.5150 0.1750 27);
   --destructive-foreground: oklch(1.0000 0 0);
-  --border: oklch(0.8810 0.0173 145.4266);
-  --input: oklch(0.8810 0.0173 145.4266);
-  --ring: oklch(0.6104 0.0653 144.7235);
-  --chart-1: oklch(0.6104 0.0653 144.7235);
-  --chart-2: oklch(0.7390 0.0564 123.8131);
-  --chart-3: oklch(0.5612 0.0784 143.8914);
-  --chart-4: oklch(0.4347 0.0569 149.4401);
-  --chart-5: oklch(0.8788 0.0139 92.9980);
-  --sidebar: oklch(0.9830 0.0034 145.5498);
-  --sidebar-foreground: oklch(0.3119 0.0156 145.1882);
-  --sidebar-primary: oklch(0.6104 0.0653 144.7235);
+  --warning: oklch(0.5100 0.1050 65);
+  --border: oklch(0.9000 0.0090 156);
+  --input: oklch(0.8500 0.0120 156);
+  --ring: oklch(0.4650 0.0950 158);
+  --chart-1: #257de0;
+  --chart-2: #f47230;
+  --chart-3: #00b894;
+  --chart-4: #f2a600;
+  --chart-5: #ee7fac;
+  --sidebar: oklch(0.9500 0.0160 156);
+  --sidebar-foreground: oklch(0.2450 0.0180 160);
+  --sidebar-primary: oklch(0.4650 0.0950 158);
   --sidebar-primary-foreground: oklch(1.0000 0 0);
-  --sidebar-accent: oklch(0.9269 0.0187 137.7972);
+  --sidebar-accent: oklch(0.8950 0.0400 156);
   --sidebar-accent-foreground: oklch(0.3119 0.0156 145.1882);
   --sidebar-border: oklch(0.9409 0.0085 145.5074);
-  --sidebar-ring: oklch(0.6104 0.0653 144.7235);
-  --font-sans: Inter, sans-serif;
+  --sidebar-ring: oklch(0.4650 0.0950 158);
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-serif: Georgia, serif;
-  --font-mono: 'JetBrains Mono', monospace;
-  --radius: 0.5rem;
+  --font-mono: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --radius: 0.875rem;
   --shadow-x: 0px;
   --shadow-y: 2px;
   --shadow-blur: 10px;
@@ -58,42 +60,44 @@
 }
 
 .dark {
-  --background: oklch(0.2264 0.0073 145.3297);
-  --foreground: oklch(0.9269 0.0187 137.7972);
-  --card: oklch(0.2644 0.0070 145.3736);
-  --card-foreground: oklch(0.9269 0.0187 137.7972);
-  --popover: oklch(0.2264 0.0073 145.3297);
-  --popover-foreground: oklch(0.9269 0.0187 137.7972);
-  --primary: oklch(0.7302 0.0645 144.8785);
-  --primary-foreground: oklch(0.2264 0.0073 145.3297);
-  --secondary: oklch(0.3119 0.0156 145.1882);
-  --secondary-foreground: oklch(0.9269 0.0187 137.7972);
-  --muted: oklch(0.2985 0.0113 145.2847);
-  --muted-foreground: oklch(0.7338 0.0343 145.2152);
-  --accent: oklch(0.3856 0.0212 145.1502);
-  --accent-foreground: oklch(0.9269 0.0187 137.7972);
-  --destructive: oklch(0.6730 0.2146 25.0397);
-  --destructive-foreground: oklch(1.0000 0 0);
-  --border: oklch(0.3119 0.0156 145.1882);
-  --input: oklch(0.3119 0.0156 145.1882);
-  --ring: oklch(0.7302 0.0645 144.8785);
-  --chart-1: oklch(0.7302 0.0645 144.8785);
-  --chart-2: oklch(0.7390 0.0564 123.8131);
-  --chart-3: oklch(0.5612 0.0784 143.8914);
-  --chart-4: oklch(0.4347 0.0569 149.4401);
-  --chart-5: oklch(0.8788 0.0139 92.9980);
-  --sidebar: oklch(0.2435 0.0071 145.3514);
-  --sidebar-foreground: oklch(0.9269 0.0187 137.7972);
-  --sidebar-primary: oklch(0.7302 0.0645 144.8785);
+  color-scheme: dark;
+  --background: oklch(0.1850 0.0100 160);
+  --foreground: oklch(0.9450 0.0080 156);
+  --card: oklch(0.2450 0.0130 160);
+  --card-foreground: oklch(0.9450 0.0080 156);
+  --popover: oklch(0.2450 0.0130 160);
+  --popover-foreground: oklch(0.9450 0.0080 156);
+  --primary: oklch(0.7900 0.1200 158);
+  --primary-foreground: oklch(0.2000 0.0300 160);
+  --secondary: oklch(0.3000 0.0170 160);
+  --secondary-foreground: oklch(0.9450 0.0080 156);
+  --muted: oklch(0.3050 0.0110 160);
+  --muted-foreground: oklch(0.7500 0.0150 156);
+  --accent: oklch(0.3000 0.0170 160);
+  --accent-foreground: oklch(0.9450 0.0080 156);
+  --destructive: oklch(0.7200 0.1600 25);
+  --destructive-foreground: oklch(0.2000 0.0300 25);
+  --warning: oklch(0.8200 0.1200 78);
+  --border: oklch(0.3100 0.0120 160);
+  --input: oklch(0.3800 0.0140 160);
+  --ring: oklch(0.7900 0.1200 158);
+  --chart-1: #338ced;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-4: #d28e05;
+  --chart-5: #e24d8b;
+  --sidebar: oklch(0.2150 0.0120 160);
+  --sidebar-foreground: oklch(0.9450 0.0080 156);
+  --sidebar-primary: oklch(0.7900 0.1200 158);
   --sidebar-primary-foreground: oklch(0.2264 0.0073 145.3297);
-  --sidebar-accent: oklch(0.3119 0.0156 145.1882);
+  --sidebar-accent: oklch(0.3300 0.0350 160);
   --sidebar-accent-foreground: oklch(0.9269 0.0187 137.7972);
   --sidebar-border: oklch(0.2985 0.0113 145.2847);
-  --sidebar-ring: oklch(0.7302 0.0645 144.8785);
-  --font-sans: Inter, sans-serif;
+  --sidebar-ring: oklch(0.7900 0.1200 158);
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-serif: Georgia, serif;
-  --font-mono: 'JetBrains Mono', monospace;
-  --radius: 0.5rem;
+  --font-mono: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --radius: 0.875rem;
   --shadow-x: 0px;
   --shadow-y: 4px;
   --shadow-blur: 15px;
@@ -127,6 +131,7 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-warning: var(--warning);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -152,6 +157,8 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 12px);
+  --radius-3xl: calc(var(--radius) + 18px);
 
   --shadow-2xs: var(--shadow-2xs);
   --shadow-xs: var(--shadow-xs);
@@ -173,25 +180,63 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
+    /* Thin scrollbars in the app's green, on the page and inside every panel. */
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--primary) 45%, transparent) transparent;
   }
   body {
     @apply bg-background text-foreground;
     letter-spacing: var(--tracking-normal);
   }
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
 }
 
-/* Privacy mode: every amount is rendered in the mono face, so blur that. */
-.hide-amounts .font-mono,
-.hide-amounts .amt,
-.hide-amounts .recharts-cartesian-axis-tick text,
-.hide-amounts .recharts-pie-labels text,
-.hide-amounts .recharts-label,
-.hide-amounts .recharts-tooltip-wrapper {
-  filter: blur(7px);
-  transition: filter 0.15s;
-  user-select: none;
+/* Below 1024px the app behaves like an installed one: no scrollbars, tap flashes, text selection on
+   controls, double-tap zoom or page bounce, and every screen slides in. */
+@media (max-width: 1023px) {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+  html,
+  body {
+    overscroll-behavior-y: none;
+  }
+  * {
+    scrollbar-width: none;
+  }
+  *::-webkit-scrollbar {
+    display: none;
+  }
+  button,
+  a,
+  summary,
+  .app-chrome {
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
 }
-.hide-amounts .font-mono:focus,
-.hide-amounts input.font-mono:hover {
-  filter: none;
+@media (max-width: 1023px) and (prefers-reduced-motion: no-preference) {
+  .page-in {
+    animation: page-in 0.2s ease-out;
+  }
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+/* Hidden amounts are written as XXXX by the formatters; amounts inside inputs show as dots until you type. */
+.hide-amounts input.font-mono:not(:focus) {
+  -webkit-text-security: disc;
 }

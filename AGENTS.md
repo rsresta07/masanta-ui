@@ -32,6 +32,19 @@ Authoritative rules for the Next.js 16 App Router frontend. Read `DESIGN.md` for
 - **F-9** Bucket targets come only from `bucketTargets()` (`src/lib/buckets.ts`). Future You deposits are never counted as spending in totals, forecasts or alerts.
 - **F-10** "Spent" is Fundamentals + Fun; "Saved" is Future You. Show them as separate figures and never add Saved into an expense total. Use `splitExpenses` / `monthFigures` from `src/lib/money.ts` instead of summing `expenses` by hand. Left = carry-over + income - spent - saved.
 
+- **F-11** Offline: anything added in the entry sheet queues when the request never reached the server (`isNetworkError`), kept in `lib/offlineQueue.ts` and sent by `OfflineSync`. A one-line entry is planned again against fresh months (`lib/quickEntry.ts` is the single place that turns a line into entries); a form entry is sent as it was. Edits and other forms are not queued. The service worker (`public/sw.js`) must never cache API traffic and is registered in production only.
+- **F-12** Shared budgets: the active budget is `localStorage["workspace-id"]`, sent as `X-Workspace` by the axios interceptor in `src/api.ts`; switching reloads the page. Never send it from components directly.
+- **F-13** Mobile app experience (binding for every screen): below `lg` the web app must feel like an installed app. The full rules are in `DESIGN.md`, "Mobile is a native app". A screen is not done until it was looked at 390px wide, in light and dark.
+- **F-14** Every overlay is `components/Sheet.tsx`: it slides up from below on phones, closes on swipe down, tap outside, Escape and the phone's Back button (`lib/backStack.ts`). Never build another modal, and never push history for an overlay by hand. A link inside a sheet calls `dropLayer()`, closes the sheet and uses `<Link replace>`.
+- **F-15** Never use `window.confirm`, `alert` or `prompt`. Ask with `askConfirm(title, { detail, action })` from `lib/confirm.ts`.
+- **F-16** Money is always printed by `formatNPR`, `formatAbout`, `formatCompact` (`lib/format.ts`) or `formatMoney` (`lib/currency.ts`). They print `XXXX` when amounts are hidden, so a hand-made string would leak. Never blur. `EyeButton` sits next to the big predicted amount on every screen size.
+- **F-17** Spending, income and transfers are added, changed and deleted only as entries (`createEntries`, `updateEntry`, `deleteTransaction` in `src/api.ts`, opened with `openQuickAdd` / `openEntry`). The API then corrects the month, accounts and goals; never adjust those from the UI for an entry.
+- **F-18** Call pay "Income". It is steady: never write "expected income" and never show a range for it.
+- **F-19** The theme choice (System, Light, Dark) and Sign out live in Settings only, never in the sidebar or a top bar.
+- **F-20** Row of choices that switch a view: `components/Tabs.tsx`. Grouped content: `components/Card.tsx`. Category picture: `components/CategoryIcon.tsx`. Do not hand-build these.
+- **F-21** Sign-in is Google only. There are no passwords in the UI. The session is an HttpOnly cookie, so never store or read a token in the browser.
+- **F-22** Say why the prediction differs from usual (planned costs, festival, bills) in one plain sentence, and always show its range and past miss. Never call it exact.
+
 ---
 
 ## 3. DOMAIN MODEL (Budget Tracker)
@@ -45,7 +58,8 @@ The system mirrors the `Budget Tracking.xlsx` workbook structure:
 | **Category Expense** | A named expense belonging to a bucket within a month |
 | **Bank / Wallet Balance** | Per-account balances (`Cash`, `eSewa`, `LSL`, `PCBL`, `Khalti`, `GFIL`), each held in a `currency` (default NPR). Income, expenses and budgets are always NPR; foreign balances are converted with `rates` for totals |
 | **Savings Plan** | A goal with `name`, `target_amount`, `collected_total`, `type`, `remarks` |
-| **Prediction** | Weighted moving-average next-month forecast computed from all stored months |
+| **Prediction** | Two likely figures, this month and next month, each with a low and high. This month also gives what is safe to spend per day. Computed by the API from all stored months; never recomputed in the UI |
+| **Entry** | One spending, income or transfer with category, account, date, title and note. `linked` entries are counted in the month; bank CSV rows are only listed |
 
 ---
 
@@ -53,15 +67,27 @@ The system mirrors the `Budget Tracking.xlsx` workbook structure:
 
 | Endpoint | Method | Purpose |
 |---|---|---|
-| `/login` | POST | JWT auth |
-| `/transactions` | GET/POST/DELETE | Legacy per-transaction log. GET is paged: `page`, `limit` (max 20), `search`, `category`; answers `{items,total,page,limit,has_more,summary}` like every list endpoint |
+| `/auth/config` | GET | `google_client_id` for the sign-in button (public) |
+| `/auth/google` | POST | `{credential}` from Google; creates the account on first use and sets the `token` cookie |
+| `/logout` | POST | Clears the cookie |
+| `/me` | GET | Name, email, picture |
+| `/entries` | POST | `{entries: [...]}`, 1 to 50, all or nothing. Fields: `kind`, `category`, `name`, `amount`, `date`, `account`, `to_account`, `bucket`, `note` |
+| `/entries/:id` | PUT | Change an entry; the month, accounts and goals follow |
+| `/transactions` | GET | Paged entries: `page`, `limit` (max 20), `search`, `category`, `account`, `kind`, `from`, `to`; answers `{items,total,page,limit,has_more,summary}` like every list endpoint, `summary` = `{spent,income,categories}` |
+| `/transactions/:id` | DELETE | Delete an entry and undo what it changed |
 | `/transactions/totals` | GET | Top category totals for the charts |
-| `/categories` | GET | Paged categories with `summary` (`total_tracked`, `default_count`, `custom_count`) |
+| `/categories` | GET/POST | Paged categories with `summary`; POST takes `name`, `icon`, `color`, `bucket` |
+| `/categories/:id` | PUT/DELETE | Change icon, color and bucket / remove |
+| `/import/cashew/preview`, `/import/cashew` | POST | Cashew export file: preview writes nothing, the second one saves. Repeating it is safe |
+| `/budget/savings/move` | POST | Move NPR between an account and a goal in the current month (`goal`, `account`, `amount`, `direction` = `to_goal` or `to_account`). Changes the account, the goal (ledger row) and the month sheet together; net worth is unchanged |
 | `/budget/savings` | GET/POST | Savings goals (paged GET with `summary`). Saving a month moves a goal named like a Future You expense by the change in that expense |
 | `/transactions/preview` | POST | CSV headers, sample rows and a guessed column mapping |
 | `/transactions/bulk` | POST | Bulk CSV import; optional `date_col`, `desc_col`, `amount_col`, `has_header` form fields; skips duplicates and returns `imported_count`, `duplicate_count`, `invalid_count` |
-| `/budget/months` | GET | Full workspace: months + plan + prediction |
+| `/budget/months` | GET | Full workspace: months, plan, `prediction` (next month), `outlook` (this month), `looks` (category icon and color), `rates` |
 | `/budget/months` | POST | Add a Nepali month (`bs_year` + `bs_month` 1–12, both optional; default = month after the latest). Name/dates come from the BS calendar |
+| `/budget/planned` | POST | Plan a one-time cost: `name`, `category`, `bucket` (not Future You), `amount`, `bs_year`, `bs_month` (this month to 12 ahead). Open plans come as `planned[]` in the workspace |
+| `/budget/planned/:id` | DELETE | Drop a plan |
+| `/budget/planned/:id/paid` | POST | `{amount,date,account}`: records the entry and closes the plan |
 | `/budget/calendar` | GET | Selectable Nepali months (18 back → next month) with `exists` flag |
 | `/budget/months/:id/carry-over` | POST | Reset a month's starting balance to the previous month's closing balance |
 | `/budget/months/:id` | PUT | Update income, budget, expenses, accounts |
@@ -72,6 +98,11 @@ The system mirrors the `Budget Tracking.xlsx` workbook structure:
 | `/budget/debts` | GET/POST | Debts (POST upserts by name and records the balance for the current Nepali month) |
 | `/budget/debts/:id` | DELETE | Remove a debt |
 | `/budget/networth` | GET | Account balances plus savings-goal money (`savings`, rebuilt per month from `savings_ledger`) minus debts for up to 12 months, oldest first |
+| `/household` | GET | Who you are, the budget owner, members, and budgets shared with you |
+| `/household/members` | POST | Owner adds an existing account by `email` |
+| `/household/members/:id` | DELETE | Owner removes a member, or a member leaves |
+| `/household/activity` | GET | Who spent (Fundamentals+Fun) and saved (Future You) what this month, per person |
+| `/settings/backup` | GET/PUT | Per-user automatic backup switch and status (`enabled`, `last_backup_at`, files); `/settings/backup/run` POST, `/settings/backup/files/:name` GET |
 | `/budget/cashflow` | GET | Recurring income and bills from today to the end of next month with a running balance |
 | `/budget/tags` | GET/POST | Tag totals / add a tagged spend entry |
 | `/budget/tags/:tag` | GET | Entries for one tag |
@@ -80,4 +111,3 @@ The system mirrors the `Budget Tracking.xlsx` workbook structure:
 | `/export` | GET | `?format=json` full backup or `?format=csv` ledger, sent as a download |
 | `/budget/recurring/:id` | DELETE | Remove a recurring rule |
 | `/budget/import-xlsx` | POST | Import `Budget Tracking.xlsx` into DB |
-| `/xlsx/predict` | GET | Parse workspace xlsx and return prediction |

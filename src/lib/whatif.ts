@@ -28,3 +28,50 @@ export function projectGoal(
   const months = Math.ceil(remaining / perMonth);
   return { months, label: addMonthsToLabel(currentLabel, months) };
 }
+
+export interface GoalOutlook {
+  remaining: number;
+  /** Months to finish at the recent pace (null: no pace, so never). */
+  months: number | null;
+  finishLabel: string;
+  /** Deposit needed each month to reach the target date (null without a date). */
+  neededPerMonth: number | null;
+  monthsToDate: number | null;
+  /** Pace is at least what the date needs; null without a date or a pace. */
+  onTrack: boolean | null;
+}
+
+/** Whole months from `from` to `to` (at least 1 while the date is still ahead). */
+export function monthsUntil(to: Date, from: Date): number {
+  const days = (to.getTime() - from.getTime()) / 86_400_000;
+  return days <= 0 ? 0 : Math.max(1, Math.ceil(days / 30.44));
+}
+
+export function goalOutlook(
+  goal: { target_amount: number; collected_total: number; target_date?: string; monthly_pace?: number },
+  currentLabel: string,
+  today: Date = new Date(),
+): GoalOutlook {
+  const remaining = Math.max(0, goal.target_amount - goal.collected_total);
+  const pace = goal.monthly_pace ?? 0;
+  const proj = projectGoal(remaining, pace, currentLabel);
+  let neededPerMonth: number | null = null;
+  let monthsToDate: number | null = null;
+  if (goal.target_date && remaining > 0) {
+    const to = new Date(`${goal.target_date}T00:00:00`);
+    if (!Number.isNaN(to.getTime())) {
+      monthsToDate = monthsUntil(to, today);
+      neededPerMonth = monthsToDate > 0 ? Math.ceil(remaining / monthsToDate) : remaining;
+    }
+  }
+  const onTrack =
+    neededPerMonth === null ? null : pace > 0 ? pace >= neededPerMonth - 0.5 : false;
+  return {
+    remaining,
+    months: proj.months,
+    finishLabel: proj.label,
+    neededPerMonth,
+    monthsToDate,
+    onTrack,
+  };
+}
