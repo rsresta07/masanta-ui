@@ -5,6 +5,7 @@ import { clsx } from "clsx";
 import { useQuery } from "@tanstack/react-query";
 import { AccountStrip } from "../components/AccountStrip";
 import { AppShell } from "../components/AppShell";
+import { InstallCard } from "../components/pwa/InstallCard";
 import { RecentEntries } from "../components/RecentEntries";
 import { CategoryForecast } from "../components/forecast/CategoryForecast";
 import { MonthTiles, type MonthView } from "../components/forecast/MonthTiles";
@@ -76,6 +77,7 @@ export default function ForecastPage() {
               <Welcome />
             )}
           </div>
+          <InstallCard place="home" />
           {data && <PlannedCosts plans={data.planned ?? []} months={data.months} looks={data.looks ?? []} />}
           <AccountStrip accounts={month?.accounts ?? []} rates={data?.rates ?? { NPR: 1 }} />
           <div className="grid gap-4 md:grid-cols-2 md:items-start">

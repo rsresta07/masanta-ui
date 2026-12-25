@@ -32,7 +32,7 @@ Authoritative rules for the Next.js 16 App Router frontend. Read `DESIGN.md` for
 - **F-9** Bucket targets come only from `bucketTargets()` (`src/lib/buckets.ts`). Future You deposits are never counted as spending in totals, forecasts or alerts.
 - **F-10** "Spent" is Fundamentals + Fun; "Saved" is Future You. Show them as separate figures and never add Saved into an expense total. Use `splitExpenses` / `monthFigures` from `src/lib/money.ts` instead of summing `expenses` by hand. Left = carry-over + income - spent - saved.
 
-- **F-11** Offline: anything added in the entry sheet queues when the request never reached the server (`isNetworkError`), kept in `lib/offlineQueue.ts` and sent by `OfflineSync`. A one-line entry is planned again against fresh months (`lib/quickEntry.ts` is the single place that turns a line into entries); a form entry is sent as it was. Edits and other forms are not queued. The service worker (`public/sw.js`) must never cache API traffic and is registered in production only.
+- **F-11** Offline: anything added in the entry sheet queues when the request never reached the server (`isNetworkError`), kept in `lib/offlineQueue.ts` and sent by `OfflineSync`. A one-line entry is planned again against fresh months (`lib/quickEntry.ts` is the single place that turns a line into entries); a form entry is sent as it was. Edits and other forms are not queued. The service worker (`public/sw.js`) must never cache API traffic (`next dev` registers it as `/sw.js?dev=1`, which caches nothing).
 - **F-12** Shared budgets: the active budget is `localStorage["workspace-id"]`, sent as `X-Workspace` by the axios interceptor in `src/api.ts`; switching reloads the page. Never send it from components directly.
 - **F-13** Mobile app experience (binding for every screen): below `lg` the web app must feel like an installed app. The full rules are in `DESIGN.md`, "Mobile is a native app". A screen is not done until it was looked at 390px wide, in light and dark.
 - **F-14** Every overlay is `components/Sheet.tsx`: it slides up from below on phones, closes on swipe down, tap outside, Escape and the phone's Back button (`lib/backStack.ts`). Never build another modal, and never push history for an overlay by hand. A link inside a sheet calls `dropLayer()`, closes the sheet and uses `<Link replace>`.
@@ -44,6 +44,9 @@ Authoritative rules for the Next.js 16 App Router frontend. Read `DESIGN.md` for
 - **F-20** Row of choices that switch a view: `components/Tabs.tsx`. Grouped content: `components/Card.tsx`. Category picture: `components/CategoryIcon.tsx`. Do not hand-build these.
 - **F-21** Sign-in is Google only. There are no passwords in the UI. The session is an HttpOnly cookie, so never store or read a token in the browser.
 - **F-22** Say why the prediction differs from usual (planned costs, festival, bills) in one plain sentence, and always show its range and past miss. Never call it exact.
+- **F-23** Notifications exist only when the API says so (`useNotificationsReady`). Without its Firebase settings show nothing about them: no bell, no setting, no hint. Ask for permission only from a tap, with `Notification.requestPermission()` as the first await (`lib/push.ts`); iPhones refuse it otherwise. Every push must show a notification.
+- **F-24** `public/sw.js` is the only service worker; never add `firebase-messaging-sw.js`. Raise `CACHE` when its caching changes. Installing goes through `useInstall()` (`lib/install.ts`).
+- **F-25** A `Sheet` opened from the top bar needs `createPortal(..., document.body)`: the bar's `backdrop-blur` traps `fixed` children. Look at the opened overlay at 390px and on a laptop, not only at its button.
 
 ---
 
@@ -88,6 +91,14 @@ The system mirrors the `Budget Tracking.xlsx` workbook structure:
 | `/budget/planned` | POST | Plan a one-time cost: `name`, `category`, `bucket` (not Future You), `amount`, `bs_year`, `bs_month` (this month to 12 ahead). Open plans come as `planned[]` in the workspace |
 | `/budget/planned/:id` | DELETE | Drop a plan |
 | `/budget/planned/:id/paid` | POST | `{amount,date,account}`: records the entry and closes the plan |
+| `/notifications/push/config` | GET | `{enabled, config}`: Firebase values for the browser. `enabled: false` hides all notification UI; the routes below then answer 503 |
+| `/notifications/push/status` | GET | `{enabled, devices}` |
+| `/notifications/push/subscribe`, `/notifications/push/unsubscribe` | POST | `{token, device_type}` / `{token}` for this device |
+| `/notifications/push/test` | POST | Push to your own devices; 409 without one |
+| `/notifications` | GET | Paged list, newest first: `category` (`bills`, `budget`, `idle`, `summary`), `title`, `body`, `url`, `read_at`; `summary.unread` |
+| `/notifications/unread-count` | GET | `{count}` |
+| `/notifications/read-all`, `/notifications/:id/read` | POST | Mark read |
+| `/notifications/preferences` | GET/PUT | `[{category, push_enabled}]`; PUT changes one |
 | `/budget/calendar` | GET | Selectable Nepali months (18 back → next month) with `exists` flag |
 | `/budget/months/:id/carry-over` | POST | Reset a month's starting balance to the previous month's closing balance |
 | `/budget/months/:id` | PUT | Update income, budget, expenses, accounts |

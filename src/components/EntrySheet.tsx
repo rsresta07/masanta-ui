@@ -18,7 +18,6 @@ import { formatMoney, normaliseCurrency } from "../lib/currency";
 import { askConfirm } from "../lib/confirm";
 import { formatDay, parseAmount, todayISO } from "../lib/format";
 import { categoryOptions } from "../lib/look";
-import { markEntryNow } from "../lib/notify";
 import { enqueueLine } from "../lib/offlineQueue";
 import { ENTRY_SHEET_EVENT, openQuickAdd, type EntrySheetRequest } from "../lib/quickAddEvent";
 import { isNetworkError, monthForDate, planQuickLine, savePlan } from "../lib/quickEntry";
@@ -135,7 +134,6 @@ function EntryForm({ kind: firstKind, date: firstDate, entry, onClose }: EntrySh
     setError("");
     try {
       await work();
-      markEntryNow();
       await refresh();
       onClose();
     } catch (e) {

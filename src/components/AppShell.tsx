@@ -36,7 +36,8 @@ import { MoreSheet } from "./MoreSheet";
 import { EntrySheet } from "./EntrySheet";
 import { OfflineSync } from "./OfflineSync";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
-import { SpendNotifier } from "./SpendNotifier";
+import { AppLaunch } from "./pwa/AppLaunch";
+import { NotificationBell } from "./pwa/NotificationBell";
 
 export interface NavItem {
   href: string;
@@ -134,7 +135,6 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
 
   return (
     <div className="min-h-dvh flex bg-background text-foreground">
-      <SpendNotifier />
       <aside
         className={clsx(
           "hidden lg:flex flex-col shrink-0 bg-sidebar text-sidebar-foreground transition-all duration-200 sticky top-0 h-dvh",
@@ -208,7 +208,10 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
             <h1 className="text-lg font-bold truncate">{title}</h1>
             {subtitle && <span className="text-xs text-muted-foreground truncate">{subtitle}</span>}
           </div>
-          {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
+          <div className="flex items-center gap-2 shrink-0">
+            {actions}
+            <NotificationBell className="-mr-2" />
+          </div>
         </header>
 
         <header className="app-chrome lg:hidden flex min-h-14 pt-[env(safe-area-inset-top)] items-center justify-between gap-2 px-4 bg-background/85 backdrop-blur-md sticky top-0 z-30">
@@ -225,8 +228,11 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
             )}
             <h1 className="text-base font-bold truncate">{title}</h1>
           </div>
-{/* Home has the same button next to its big amount. */}
-          {pathname !== "/" && <EyeButton className="-mr-3" />}
+          <div className="flex shrink-0 -mr-3">
+            <NotificationBell />
+            {/* Home has the same button next to its big amount. */}
+            {pathname !== "/" && <EyeButton />}
+          </div>
         </header>
 
         <main className="page-in flex-1 w-full max-w-6xl mx-auto px-4 py-3 pb-[calc(6.5rem+env(safe-area-inset-bottom))] lg:px-8 lg:py-8 lg:pb-24">
@@ -270,6 +276,7 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
       <EntrySheet />
       <ConfirmSheet />
       <OfflineSync />
+      <AppLaunch />
     </div>
   );
 }

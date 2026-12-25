@@ -7,6 +7,10 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${API_ORIGIN}/:path*` }];
   },
+  async headers() {
+    // A new service worker must reach people on their next visit.
+    return [{ source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }] }];
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

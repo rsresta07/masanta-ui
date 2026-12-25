@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import "./globals.css";
 import { Providers } from "./providers";
 import { PwaRegister } from "../components/PwaRegister";
+import { CATCH_INSTALL_PROMPT } from "../lib/installPrompt";
 
 export const metadata: Metadata = {
   title: "Budget Predictor",
@@ -9,7 +11,7 @@ export const metadata: Metadata = {
     "Nepali monthly budget tracking, bank balances, and next-month expense prediction",
   applicationName: "Budget Predictor",
   appleWebApp: { capable: true, title: "Budget", statusBarStyle: "default" },
-  icons: { icon: "/icons/icon-192.png", apple: "/icons/icon-192.png" },
+  icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {
@@ -29,6 +31,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full antialiased" suppressHydrationWarning>
       <body className="min-h-dvh flex flex-col bg-background text-foreground font-sans">
+        <Script id="install-prompt" strategy="beforeInteractive">
+          {CATCH_INSTALL_PROMPT}
+        </Script>
         <Providers>{children}</Providers>
         <PwaRegister />
       </body>

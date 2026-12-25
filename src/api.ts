@@ -1094,3 +1094,59 @@ export const importCashew = async (file: File, options: CashewOptions): Promise<
   const response = await axios.post(`${API_BASE}/import/cashew`, formData);
   return response.data;
 };
+
+// ---- notifications (off unless the server has its FIREBASE_* settings) ----
+
+export interface PushConfig {
+  /** False hides everything about notifications. */
+  enabled: boolean;
+  config: { api_key: string; project_id: string; messaging_sender_id: string; app_id: string; vapid_key: string };
+}
+
+export type NotificationKind = "bills" | "budget" | "idle" | "summary";
+
+export interface AppNotification {
+  id: string;
+  category: NotificationKind;
+  title: string;
+  body: string;
+  url: string;
+  read_at: string | null;
+  created_at: string;
+}
+
+export const getPushConfig = async (): Promise<PushConfig> => (await axios.get(`${API_BASE}/notifications/push/config`)).data;
+
+export const subscribePush = async (token: string, deviceType: string): Promise<void> => {
+  await axios.post(`${API_BASE}/notifications/push/subscribe`, { token, device_type: deviceType });
+};
+
+export const unsubscribePush = async (token: string): Promise<void> => {
+  await axios.post(`${API_BASE}/notifications/push/unsubscribe`, { token });
+};
+
+export const sendTestPush = async (): Promise<void> => {
+  await axios.post(`${API_BASE}/notifications/push/test`);
+};
+
+export const getNotifications = async (params: PageParams): Promise<PaginatedResponse<AppNotification>> =>
+  (await axios.get(`${API_BASE}/notifications`, { params })).data;
+
+export const getUnreadCount = async (): Promise<number> => (await axios.get(`${API_BASE}/notifications/unread-count`)).data.count;
+
+/** Marks one notification read, or all of them. */
+export const markNotificationsRead = async (id?: string): Promise<void> => {
+  await axios.post(`${API_BASE}/notifications/${id ? `${encodeURIComponent(id)}/read` : "read-all"}`);
+};
+
+export interface NotificationPref {
+  category: NotificationKind;
+  push_enabled: boolean;
+}
+
+export const getNotificationPrefs = async (): Promise<NotificationPref[]> =>
+  (await axios.get(`${API_BASE}/notifications/preferences`)).data;
+
+export const setNotificationPref = async (pref: NotificationPref): Promise<void> => {
+  await axios.put(`${API_BASE}/notifications/preferences`, pref);
+};

@@ -3,6 +3,8 @@
 import { Tabs } from "../../components/Tabs";
 import { Card } from "../../components/Card";
 import { AppearanceAccount } from "../../components/settings/AppearanceAccount";
+import { InstallCard } from "../../components/pwa/InstallCard";
+import { NotificationSettings } from "../../components/settings/NotificationSettings";
 import { AutoBackup } from "../../components/settings/AutoBackup";
 import { Household } from "../../components/settings/Household";
 import { useState, useMemo } from "react";
@@ -41,15 +43,6 @@ import { Pagination } from "../../components/Pagination";
 import { useDebounced, useInfiniteList } from "../../lib/useInfiniteList";
 import { askConfirm } from "../../lib/confirm";
 import { currencyOptions, formatMoney, normaliseCurrency, toNPR, totalInNPR } from "../../lib/currency";
-import {
-  disableNotifications,
-  enableNotifications,
-  notificationsEnabled,
-  notificationsSupported,
-  reminderEnabled,
-  setReminderEnabled,
-  type ReminderKind,
-} from "../../lib/notify";
 import {
   formatDateRange,
   formatNPR,
@@ -266,30 +259,6 @@ export default function SettingsPage() {
     }
   };
 
-  // Browser notifications for budget warnings
-  const [reminders, setReminders] = useState<Record<ReminderKind, boolean>>(() => ({
-    bills: reminderEnabled("bills"),
-    idle: reminderEnabled("idle"),
-    summary: reminderEnabled("summary"),
-  }));
-  const toggleReminder = (kind: ReminderKind) => {
-    const next = !reminders[kind];
-    setReminderEnabled(kind, next);
-    setReminders((r) => ({ ...r, [kind]: next }));
-  };
-  const [notifyOn, setNotifyOn] = useState<boolean>(() => notificationsEnabled());
-  const handleToggleNotify = async () => {
-    setError("");
-    if (notifyOn) {
-      disableNotifications();
-      setNotifyOn(false);
-      return;
-    }
-    const on = await enableNotifications();
-    setNotifyOn(on);
-    if (!on) setError("Notifications are blocked. Allow them for this site in your browser settings.");
-  };
-
   // Data export
   const [exporting, setExporting] = useState<"json" | "csv" | null>(null);
   const handleExport = async (format: "json" | "csv") => {
@@ -491,8 +460,10 @@ export default function SettingsPage() {
       }
       actions={actions}
     >
-      <div className="mb-4">
+      <div className="mb-4 space-y-4">
         <AppearanceAccount />
+        <NotificationSettings />
+        <InstallCard place="settings" />
       </div>
       {isLoading ? (
         <div className="space-y-4">
@@ -908,54 +879,6 @@ export default function SettingsPage() {
               </div>
               <AutoBackup />
               <Household />
-              <div className="pt-6 mt-2 border-t border-border space-y-3">
-                <h3 className="text-base font-bold text-foreground">Alerts</h3>
-                <p className="text-sm text-muted-foreground">
-                  Get a browser notification when needs, wants or a limit reaches 80%
-                  or 100%, or spending looks unusual. Each warning shows once.
-                </p>
-                {notificationsSupported() ? (
-                  <>
-                  <button
-                    type="button"
-                    onClick={handleToggleNotify}
-                    aria-pressed={notifyOn}
-                    className="h-11 lg:h-9 px-4 rounded-full bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer"
-                  >
-                    {notifyOn ? "Turn off notifications" : "Turn on notifications"}
-                  </button>
-                  {notifyOn && (
-                    <div className="space-y-2 pt-1">
-                      <p className="text-xs text-muted-foreground">Also remind me about:</p>
-                      {(
-                        [
-                          ["bills", "Bills due today, tomorrow or in two days"],
-                          ["idle", "No entries for three days"],
-                          ["summary", "A summary when the month is about to end"],
-                        ] as const
-                      ).map(([kind, label]) => (
-                        <label key={kind} className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={reminders[kind]}
-                            onChange={() => toggleReminder(kind)}
-                            className="size-4 accent-primary"
-                          />
-                          {label}
-                        </label>
-                      ))}
-                      <p className="text-[11px] text-muted-foreground">
-                        Reminders appear while the app is open or installed on this device.
-                      </p>
-                    </div>
-                  )}
-                  </>
-                ) : (
-                  <p className="text-xs text-muted-foreground">
-                    This browser does not support notifications.
-                  </p>
-                )}
-              </div>
             </Card>
           ) : activeTab === "general" ? (
             <div className="space-y-10">

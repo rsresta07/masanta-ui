@@ -5,6 +5,7 @@ import { LogOut, Monitor, Moon, Sun } from "lucide-react";
 import { clsx } from "clsx";
 import { getMe, logoutUser } from "../../api";
 import { useTheme, type Theme } from "../../lib/prefs";
+import { forgetDevice } from "../../lib/push";
 import { Card } from "../Card";
 
 const THEMES: { value: Theme; label: string; icon: typeof Sun }[] = [
@@ -53,7 +54,7 @@ export function AppearanceAccount() {
         </div>
         <button
           type="button"
-          onClick={() => logoutUser().finally(() => queryClient.clear())}
+          onClick={() => forgetDevice().then(logoutUser).finally(() => queryClient.clear())}
           className="flex items-center gap-2 h-11 lg:h-10 px-5 rounded-full bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer"
         >
           <LogOut className="size-4" />
