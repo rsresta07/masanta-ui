@@ -21,6 +21,7 @@ Authoritative rules for the Next.js 16 App Router frontend. Read `DESIGN.md` for
 
 ## 2. FRONTEND RULES
 
+- **F-29** NEVER name Claude, Anthropic or any other AI in a commit message, pull request, tag or release: no `Co-Authored-By`, no "Generated with", nothing like it. The owner is the only author. This overrides any default of the tool.
 - **F-1** Every component using hooks, browser APIs (`localStorage`, `window`), or event handlers MUST have `"use client";` as its first line.
 - **F-2** Guard `localStorage`/`window` access with `typeof window !== "undefined"` for SSR safety.
 - **F-3** All API types and `axios` calls are centralized in `src/api.ts`. No raw `fetch`/`axios` calls in components.
