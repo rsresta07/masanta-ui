@@ -1,5 +1,5 @@
 import { clsx } from "clsx";
-import { formatAbout, formatNPR } from "../../lib/format";
+import { formatNPR } from "../../lib/format";
 
 export interface MoneyRow {
   label: string;
@@ -8,13 +8,10 @@ export interface MoneyRow {
 }
 
 /** A short sum people can check in their head: what comes in, what goes out, what is left. */
-export function MoneyRows({ rows, total, exact }: {
+export function MoneyRows({ rows, total }: {
   rows: MoneyRow[];
   total: MoneyRow;
-  /** Things that happened are shown to the rupee; guesses are rounded. */
-  exact?: boolean;
 }) {
-  const format = exact ? formatNPR : formatAbout;
   return (
     <dl className="text-sm">
       {rows.map((r) => (
@@ -25,7 +22,7 @@ export function MoneyRows({ rows, total, exact }: {
           </dt>
           <dd className="font-mono font-medium whitespace-nowrap">
             {r.value < 0 ? "− " : ""}
-            {format(Math.abs(r.value))}
+            {formatNPR(Math.abs(r.value))}
           </dd>
         </div>
       ))}
@@ -33,7 +30,7 @@ export function MoneyRows({ rows, total, exact }: {
         <dt className="font-medium">{total.label}</dt>
         <dd className={clsx("font-mono text-lg font-bold whitespace-nowrap", total.value >= 0 ? "text-primary" : "text-destructive")}>
           {total.value < 0 ? "− " : ""}
-          {format(Math.abs(total.value))}
+          {formatNPR(Math.abs(total.value))}
         </dd>
       </div>
     </dl>

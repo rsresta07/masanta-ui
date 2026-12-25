@@ -4,8 +4,9 @@ import Link from "next/link";
 import { AlertTriangle, CheckCircle2, ChevronRight, CircleDashed } from "lucide-react";
 import { clsx } from "clsx";
 import type { BudgetMonth, Outlook } from "../../api";
-import { formatAbout, formatNPR } from "../../lib/format";
+import { formatNPR } from "../../lib/format";
 import { monthFigures, startedWith } from "../../lib/money";
+import { DailySpend } from "../DailySpend";
 import { outlookText } from "../../lib/forecast";
 import { Card } from "../Card";
 import { EyeButton } from "../EyeButton";
@@ -27,7 +28,6 @@ export function ThisMonth({ outlook: o, month, tiled }: {
   tiled: boolean;
 }) {
   const text = outlookText(o);
-  const planned = o.planned ?? 0;
   const { icon: Icon, color } = TONE[text.tone];
   const guessing = o.status === "unknown" && o.projected <= o.spent;
   // Only what really happened: income that has not come in is never shown as money you have.
@@ -61,7 +61,7 @@ export function ThisMonth({ outlook: o, month, tiled }: {
           </span>
         </div>
         <div className={clsx("mt-1 flex items-center gap-1", tiled && "max-md:hidden")}>
-          <p className="amt text-4xl leading-none lg:text-5xl font-bold tracking-tight">{formatAbout(o.projected)}</p>
+          <p className="amt text-4xl leading-none lg:text-5xl font-bold tracking-tight">{formatNPR(o.projected)}</p>
           <EyeButton />
         </div>
         <p className="mt-3 flex items-start gap-2 text-sm font-medium">
@@ -89,29 +89,9 @@ export function ThisMonth({ outlook: o, month, tiled }: {
         </p>
       </div>
 
-      <div className="rounded-xl bg-primary/10 px-4 py-3">
-        <p className="text-sm">
-          {o.safe_to_spend > 0 ? (
-            <>
-              You can spend <span className="amt text-lg font-bold">{formatNPR(Math.floor(o.safe_per_day))}</span> a day
-            </>
-          ) : (
-            "Nothing is left to spend right now"
-          )}
-        </p>
-        {(o.kept_back > 0 || planned > 0) && o.safe_to_spend > 0 && (
-          <p className="amt text-xs text-muted-foreground mt-0.5">
-            After keeping{" "}
-            {[o.kept_back > 0 && `${formatNPR(o.kept_back)} for savings`, planned > 0 && `${formatNPR(planned)} for planned costs`]
-              .filter(Boolean)
-              .join(" and ")}
-            .
-          </p>
-        )}
-      </div>
+      <DailySpend outlook={o} left={left} />
 
       <MoneyRows
-        exact
         rows={rows}
         total={{ label: "Left now", value: left }}
       />

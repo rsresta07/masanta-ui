@@ -1,3 +1,4 @@
+import { exact } from "./format";
 import { amountsHidden, MASK } from "./privacy";
 
 export const BASE_CURRENCY = "NPR";
@@ -38,10 +39,7 @@ export function convert(
 /** "NPR 5,000" or "USD 300.50". */
 export function formatMoney(amount: number, currency?: string): string {
   const c = normaliseCurrency(currency);
-  if (amountsHidden()) return `${c} ${MASK}`;
-  const safe = Number.isFinite(amount) ? amount : 0;
-  const digits = c === BASE_CURRENCY ? 0 : 2;
-  return `${c} ${safe.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: digits })}`;
+  return `${c} ${amountsHidden() ? MASK : exact(amount)}`;
 }
 
 /** Currency codes to offer in a picker: NPR first, then the rest alphabetically. */

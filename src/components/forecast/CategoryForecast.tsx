@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { clsx } from "clsx";
 import type { BudgetPrediction, Outlook } from "../../api";
-import { formatAbout, formatNPR } from "../../lib/format";
+import { formatNPR } from "../../lib/format";
 import { categoryReason } from "../../lib/forecast";
 import { lookOf } from "../../lib/look";
 import { SAVINGS_BUCKET } from "../../lib/money";
@@ -48,7 +48,7 @@ export function CategoryForecast({ pred, outlook, view, onView, tiled }: {
       likely: c.predicted_amount,
       spent: 0,
       text:
-        categoryReason(c) + (c.confidence === "low" && !c.planned && (c.high ?? 0) > 0 ? ` · varies, up to ${formatAbout(c.high ?? 0)}` : ""),
+        categoryReason(c) + (c.confidence === "low" && !c.planned && (c.high ?? 0) > 0 ? ` · varies, up to ${formatNPR(c.high ?? 0)}` : ""),
     }))
     .sort((a, b) => b.likely - a.likely);
   const tabs: { key: MonthView; label: string; rows: Row[] }[] = [
@@ -102,7 +102,7 @@ export function CategoryForecast({ pred, outlook, view, onView, tiled }: {
               <div className="flex-1 min-w-0 space-y-1">
                 <div className="flex items-baseline justify-between gap-3 text-sm">
                   <span className="min-w-0 truncate font-medium">{r.category}</span>
-                  <span className="font-mono font-bold shrink-0">{formatAbout(r.likely)}</span>
+                  <span className="font-mono font-bold shrink-0">{formatNPR(r.likely)}</span>
                 </div>
                 <div className="relative h-1.5 rounded-full bg-muted overflow-hidden">
                   <div
@@ -128,8 +128,8 @@ export function CategoryForecast({ pred, outlook, view, onView, tiled }: {
       )}
       {active.key === "next" && saving.length > 0 && (
         <p className="text-sm text-muted-foreground">
-          You also usually set aside about{" "}
-          <span className="font-mono font-bold text-foreground">{formatAbout(pred?.predicted_savings ?? 0)}</span> a month for{" "}
+          You also usually set aside{" "}
+          <span className="font-mono font-bold text-foreground">{formatNPR(pred?.predicted_savings ?? 0)}</span> a month for{" "}
           {saving.map((c) => c.category).join(", ")}. That is saving, so it is not counted as spending.
         </p>
       )}

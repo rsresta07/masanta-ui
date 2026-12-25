@@ -5,6 +5,7 @@ import type { BudgetMonth, Outlook } from "../api";
 import { formatDateRange, formatNPR } from "../lib/format";
 import { monthFigures, startedWith } from "../lib/money";
 import { Card } from "./Card";
+import { DailySpend } from "./DailySpend";
 
 /** The month at a glance: how much of the budget is left, against how much of the month is left. */
 export function BudgetCard({ month, outlook }: { month: BudgetMonth; outlook?: Outlook | null }) {
@@ -53,18 +54,7 @@ export function BudgetCard({ month, outlook }: { month: BudgetMonth; outlook?: O
         </div>
       </div>
 
-      {month.is_current && outlook ? (
-        <p className="text-sm text-center">
-          {outlook.safe_to_spend > 0 ? (
-            <>
-              You can spend <span className="font-mono font-bold">{formatNPR(Math.floor(outlook.safe_per_day))}</span> a day for{" "}
-              {month.days_left} more {month.days_left === 1 ? "day" : "days"}
-            </>
-          ) : (
-            "Nothing is left to spend right now"
-          )}
-        </p>
-      ) : null}
+      {month.is_current && outlook ? <DailySpend outlook={outlook} left={left} /> : null}
 
       <dl className={clsx("grid grid-cols-2 gap-x-4 gap-y-3 pt-4 border-t border-border", lent === 0 ? "sm:grid-cols-5" : "sm:grid-cols-3 xl:grid-cols-6")}>
         {[

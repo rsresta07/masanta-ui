@@ -1,4 +1,4 @@
-import { formatAbout } from "../../lib/format";
+import { formatNPR } from "../../lib/format";
 
 /** Where a figure is expected to land: the likely range, the best guess, and what is already spent. */
 export function PredictionBar({ low, high, likely, spent = 0, limit = 0 }: {
@@ -14,7 +14,7 @@ export function PredictionBar({ low, high, likely, spent = 0, limit = 0 }: {
   return (
     <div
       role="img"
-      aria-label={`Likely ${formatAbout(likely)}, between ${formatAbout(low)} and ${formatAbout(high)}${spent > 0 ? `, ${formatAbout(spent)} spent so far` : ""}${limit > 0 ? `, budget ${formatAbout(limit)}` : ""}`}
+      aria-label={`Likely ${formatNPR(likely)}, between ${formatNPR(low)} and ${formatNPR(high)}${spent > 0 ? `, ${formatNPR(spent)} spent so far` : ""}${limit > 0 ? `, budget ${formatNPR(limit)}` : ""}`}
       className="relative h-5"
     >
       <div className="absolute inset-x-0 top-1 h-3 rounded-full bg-muted" />

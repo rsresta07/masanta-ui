@@ -145,7 +145,8 @@ Scrollbars are thin and in the primary green (`globals.css`). Below `lg` they ar
 | Month date range | `D MMM YYYY → D MMM YYYY` (real Nepali month, e.g. `17 Nov 2026 → 15 Dec 2026`) plus `N-day month · M days left` |
 | Trend indicator | `TrendingUp` (rose) / `TrendingDown` (primary) / `Minus` (muted) from `lucide-react` |
 | Prediction | Big amount, then a bar with the low to high range, the likely mark, what is spent and the budget line |
-| Account balances | Tiles, "All accounts" first in the primary color |
+| Account balances | The total first in the primary color, then a tile for every account, empty ones too. On phones the tiles are one row to swipe, without a scrollbar |
+| Safe to spend a day | `DailySpend`: two figures side by side, from the accounts and from the budget, each with what is left |
 
 
 ---

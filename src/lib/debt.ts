@@ -82,7 +82,7 @@ export function simulatePayoff(
   return {
     strategy,
     months: done ? month : null,
-    totalInterest: done ? Math.round(interestTotal) : 0,
+    totalInterest: done ? Math.round(interestTotal * 100) / 100 : 0,
     order,
   };
 }

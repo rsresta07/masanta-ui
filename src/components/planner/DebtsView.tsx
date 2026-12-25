@@ -250,7 +250,7 @@ export function DebtsView() {
             )}
             {saves > 0 && (
               <p className="text-sm text-foreground">
-                Avalanche saves you about{" "}
+                Avalanche saves you{" "}
                 <span className="font-mono tabular-nums font-bold">{formatNPR(saves)}</span> in interest.
               </p>
             )}
