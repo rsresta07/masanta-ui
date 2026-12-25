@@ -2,7 +2,9 @@
 
 import { Tabs } from "../Tabs";
 import { Card } from "../Card";
+import { SPENDING_BUCKETS } from "../../lib/alerts";
 import { bucketLabel } from "../../lib/buckets";
+import { SAVINGS_BUCKET } from "../../lib/money";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
@@ -117,7 +119,7 @@ export function YearView() {
       <Card className="space-y-3">
         <h2 className="text-base font-bold text-foreground">Where it went</h2>
         <div className="space-y-2">
-          {["Fundamentals", "Fun Bucket", "Future You"].map((b) => {
+          {SPENDING_BUCKETS.map((b) => {
             const amount = year.byBucket[b] ?? 0;
             return (
               <div key={b} className="space-y-1">
@@ -141,9 +143,9 @@ export function YearView() {
 
       <Card className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         <div className="space-y-3">
-          <h2 className="text-base font-bold text-foreground">Biggest categories</h2>
+          <h2 className="text-base font-bold text-foreground">Biggest spending</h2>
           <div className="divide-y divide-border text-sm">
-            {year.topCategories.slice(0, 10).map((c) => (
+            {year.topCategories.filter((c) => c.bucket !== SAVINGS_BUCKET).slice(0, 10).map((c) => (
               <div key={`${c.bucket}-${c.category}`} className="flex items-center justify-between py-2">
                 <span className="min-w-0 truncate text-foreground">
                   {c.category} <span className="text-xs text-muted-foreground">{bucketLabel(c.bucket)}</span>

@@ -3,12 +3,13 @@
 import { clsx } from "clsx";
 import type { BudgetMonth, Outlook } from "../api";
 import { formatDateRange, formatNPR } from "../lib/format";
-import { monthFigures } from "../lib/money";
+import { monthFigures, startedWith } from "../lib/money";
 import { Card } from "./Card";
+import { DailySpend } from "./DailySpend";
 
 /** The month at a glance: how much of the budget is left, against how much of the month is left. */
 export function BudgetCard({ month, outlook }: { month: BudgetMonth; outlook?: Outlook | null }) {
-  const { spent, saved, pool, left } = monthFigures(month);
+  const { spent, saved, lent, pool, left } = monthFigures(month);
   // Without a budget the money of the month is the ceiling.
   const limit = month.budget > 0 ? month.budget : Math.max(0, pool - saved);
   const remaining = limit - spent;
@@ -53,27 +54,15 @@ export function BudgetCard({ month, outlook }: { month: BudgetMonth; outlook?: O
         </div>
       </div>
 
-      {month.is_current && outlook ? (
-        <p className="text-sm text-center">
-          {outlook.safe_to_spend > 0 ? (
-            <>
-              You can spend <span className="font-mono font-bold">{formatNPR(Math.floor(outlook.safe_per_day))}</span> a day for{" "}
-              {month.days_left} more {month.days_left === 1 ? "day" : "days"}
-            </>
-          ) : outlook.income_to_come > 0 ? (
-            "Hold off spending until your pay comes in"
-          ) : (
-            "Nothing is left to spend this month"
-          )}
-        </p>
-      ) : null}
+      {month.is_current && outlook ? <DailySpend outlook={outlook} left={left} /> : null}
 
-      <dl className="grid grid-cols-2 sm:grid-cols-5 gap-x-4 gap-y-3 pt-4 border-t border-border">
+      <dl className={clsx("grid grid-cols-2 gap-x-4 gap-y-3 pt-4 border-t border-border", lent === 0 ? "sm:grid-cols-5" : "sm:grid-cols-3 xl:grid-cols-6")}>
         {[
-          { label: "Started with", value: month.starting_balance },
+          { label: "Started with", value: startedWith(month) },
           { label: "Income", value: month.total_net_income, tone: "text-primary" },
           { label: "Spent", value: spent },
-          { label: "Saved", value: saved },
+          saved < 0 ? { label: "Taken from savings", value: -saved } : { label: "Saved", value: saved },
+          ...(lent === 0 ? [] : [lent > 0 ? { label: "Lent out", value: lent } : { label: "Borrowed or given back", value: -lent }]),
           { label: "Money left", value: left, tone: left < 0 ? "text-destructive" : "text-primary" },
         ].map((f) => (
           <div key={f.label}>

@@ -2,7 +2,7 @@
 
 import { clsx } from "clsx";
 import type { BudgetPrediction } from "../../api";
-import { formatAbout } from "../../lib/format";
+import { formatNPR } from "../../lib/format";
 import { festivalNote, trustText } from "../../lib/forecast";
 import { Card } from "../Card";
 import { EyeButton } from "../EyeButton";
@@ -10,7 +10,7 @@ import { MoneyRows } from "./MoneyRows";
 import { PredictionBar } from "./PredictionBar";
 
 const Amt = ({ value }: { value: number }) => (
-  <span className="font-mono font-bold text-foreground">{formatAbout(value)}</span>
+  <span className="font-mono font-bold text-foreground">{formatNPR(value)}</span>
 );
 
 /** What next month will likely cost, how sure that is, and what it leaves. */
@@ -45,7 +45,7 @@ export function NextMonth({ pred, startsIn, tiled }: {
           )}
         </div>
         <div className={clsx("mt-1 flex items-center gap-1", tiled && "max-md:hidden")}>
-          <p className="amt text-4xl leading-none lg:text-5xl font-bold tracking-tight">{formatAbout(total)}</p>
+          <p className="amt text-4xl leading-none lg:text-5xl font-bold tracking-tight">{formatNPR(total)}</p>
           <EyeButton />
         </div>
         <p className="mt-3 text-sm text-muted-foreground">

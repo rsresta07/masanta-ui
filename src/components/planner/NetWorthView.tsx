@@ -33,8 +33,8 @@ export function NetWorthView() {
   const change = latest.net_worth - first.net_worth;
   const rows = data.map((p) => ({
     name: p.month.split(" ")[0],
-    Assets: p.assets + (p.unassigned ?? 0) + (p.savings ?? 0),
-    Debts: p.liabilities,
+    Assets: p.assets + (p.unassigned ?? 0) + (p.savings ?? 0) + Math.max(0, p.loans ?? 0),
+    Debts: p.liabilities + Math.max(0, -(p.loans ?? 0)),
     "Net worth": p.net_worth,
   }));
 
@@ -69,6 +69,14 @@ export function NetWorthView() {
             {formatNPR(latest.savings ?? 0)}
           </span>
         </p>
+        {(latest.loans ?? 0) !== 0 && (
+          <p className="text-xs text-muted-foreground">
+            {(latest.loans ?? 0) > 0 ? "Owed to you" : "You owe people"}
+            <span className="block text-base font-mono tabular-nums font-medium text-foreground">
+              {formatNPR(Math.abs(latest.loans ?? 0))}
+            </span>
+          </p>
+        )}
         <p className="text-xs text-muted-foreground">
           Debts
           <span className="block text-base font-mono tabular-nums font-medium text-foreground">
@@ -125,11 +133,10 @@ export function NetWorthView() {
         <summary className="cursor-pointer py-1 hover:text-foreground">How this is worked out</summary>
         <p className="leading-relaxed">
         Net worth is your account balances plus the money collected in your savings
-        goals, minus debts. Each month shows what the goals held then, rebuilt from the deposits recorded
+        goals and what people owe you, minus debts and what you borrowed. Each month shows what the goals held then, rebuilt from the deposits recorded
         since (new deposits, recurring deposits and edits on the Goals page). Before
-        deposits were recorded, earlier months show today&apos;s goal total. Count a goal
-        either here or in an account, not both: if its money is also in an account
-        balance, lower that balance or the goal&apos;s collected amount.
+        deposits were recorded, earlier months show today&apos;s goal total. Accounts are counted
+        without the money they keep for goals, so nothing is counted twice.
         Assets are the account balances recorded in each month. Balances held in
         other currencies are valued at today&apos;s exchange rate for every month, since
         past rates are not kept. Debts come from the Debts tab and count from the

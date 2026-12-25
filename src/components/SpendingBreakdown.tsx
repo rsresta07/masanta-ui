@@ -6,7 +6,7 @@ import type { CategoryExpense } from "../api";
 import { bucketLabel } from "../lib/buckets";
 import { formatNPR } from "../lib/format";
 import { lookOf } from "../lib/look";
-import { splitExpenses } from "../lib/money";
+import { spendingOnly } from "../lib/money";
 import { CategoryIcon, useLooks } from "./CategoryIcon";
 
 /** Where the month's money went: a ring in the category colors, and the list that explains it. */
@@ -14,14 +14,13 @@ export function SpendingBreakdown({ expenses }: { expenses: CategoryExpense[] })
   const looks = useLooks();
   const rows = useMemo(
     () =>
-      expenses
+      spendingOnly(expenses)
         .filter((e) => e.amount > 0)
         .map((e) => ({ ...e, color: lookOf(e.category, looks).color }))
         .sort((a, b) => b.amount - a.amount),
     [expenses, looks],
   );
-  const { spent, saved } = splitExpenses(expenses);
-  const total = spent + saved;
+  const total = rows.reduce((s, r) => s + r.amount, 0);
   if (rows.length === 0) return null;
 
   return (
@@ -48,7 +47,7 @@ export function SpendingBreakdown({ expenses }: { expenses: CategoryExpense[] })
           </PieChart>
         </ResponsiveContainer>
         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-          <span className="text-xs text-muted-foreground">{saved > 0 ? "Spent and saved" : "Spent"}</span>
+          <span className="text-xs text-muted-foreground">Spent</span>
           <span className="font-mono text-lg font-bold">{formatNPR(total)}</span>
         </div>
       </div>

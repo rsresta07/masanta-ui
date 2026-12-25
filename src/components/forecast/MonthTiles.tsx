@@ -2,7 +2,7 @@
 
 import { clsx } from "clsx";
 import { EyeButton } from "../EyeButton";
-import { formatAbout } from "../../lib/format";
+import { formatNPR } from "../../lib/format";
 
 export type MonthView = "now" | "next";
 
@@ -43,8 +43,8 @@ export function MonthTiles({
               )}
             >
               <span className={clsx("block text-xs", on ? "opacity-85" : "text-muted-foreground")}>{t.label}</span>
-              <span className="block font-mono font-bold tracking-tight whitespace-nowrap text-[clamp(1.05rem,5.6vw,1.6rem)] leading-tight mt-1">
-                {formatAbout(t.amount)}
+              <span className="block font-mono font-bold tracking-tight whitespace-nowrap text-[clamp(0.95rem,4.7vw,1.5rem)] leading-tight mt-1">
+                {formatNPR(t.amount)}
               </span>
               <span className={clsx("block text-xs mt-1 truncate", on ? "opacity-85" : "text-muted-foreground")}>{t.name}</span>
             </button>

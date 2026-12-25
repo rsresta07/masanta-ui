@@ -3,7 +3,10 @@
  *
  * - "Spent" is Fundamentals + Fun Bucket.
  * - "Saved" is Future You: money set aside (it feeds savings goals), never spending.
- * - Both leave the month's cash, so Left = carry-over + income - spent - saved.
+ * - Lent money left the cash too, and borrowed money came in; neither is spending or income.
+ * - So Left = started with + income - spent - saved - lent.
+ * - Accounts chosen as savings are not money to spend: what they held is taken out of "started with", and
+ *   what went in (or came out, below 0) during the month counts as saved.
  */
 export const SAVINGS_BUCKET = "Future You";
 
@@ -25,12 +28,27 @@ export function splitExpenses(expenses: readonly HasBucketAmount[] | undefined):
   return { spent, saved };
 }
 
-export function monthFigures(m: {
+/** The lines that are really spending. Money moved to savings or a goal belongs on Goals, not among these. */
+export const spendingOnly = <T extends HasBucketAmount>(expenses: readonly T[]): T[] =>
+  expenses.filter((e) => e.bucket !== SAVINGS_BUCKET);
+
+export interface MonthMoney {
   starting_balance: number;
   total_net_income: number;
   expenses?: readonly HasBucketAmount[];
-}) {
-  const { spent, saved } = splitExpenses(m.expenses);
-  const pool = m.starting_balance + m.total_net_income;
-  return { spent, saved, pool, left: pool - spent - saved };
+  set_aside_start?: number;
+  set_aside?: number;
+  lent?: number;
+}
+
+/** The money to spend a month began with. The stored balance also holds the savings accounts. */
+export const startedWith = (m: Pick<MonthMoney, "starting_balance" | "set_aside_start">) =>
+  Math.round((m.starting_balance - (m.set_aside_start ?? 0)) * 100) / 100;
+
+export function monthFigures(m: MonthMoney) {
+  const { spent, saved: deposits } = splitExpenses(m.expenses);
+  const saved = deposits + (m.set_aside ?? 0) - (m.set_aside_start ?? 0);
+  const pool = startedWith(m) + m.total_net_income;
+  const lent = m.lent ?? 0;
+  return { spent, saved, lent, pool, left: pool - spent - saved - lent };
 }

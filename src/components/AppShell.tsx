@@ -11,6 +11,7 @@ import {
   Eye,
   EyeOff,
   FileUp,
+  HandCoins,
   History,
   Home,
   Menu,
@@ -55,6 +56,7 @@ const MAIN_NAV: NavItem[] = [
 /** Everything that is not in the mobile bar; the More sheet lists these. */
 const MORE_NAV: NavItem[] = [
   { href: "/savings", label: "Goals", icon: Target, hint: "What you are saving for" },
+  { href: "/loans", label: "Lent and borrowed", icon: HandCoins, hint: "Who owes you, and whom you owe" },
   { href: "/charts", label: "Insights", icon: BarChart3, hint: "Charts of where money goes" },
   { href: "/history", label: "Past months", icon: History, hint: "See or fix earlier months" },
   { href: "/planner", label: "Planner", icon: Compass, hint: "Upcoming bills, debts, net worth" },
@@ -64,9 +66,9 @@ const MORE_NAV: NavItem[] = [
 ];
 
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
-  { label: "", items: [...MAIN_NAV, MORE_NAV[0]] },
-  { label: "Look back", items: [MORE_NAV[1], MORE_NAV[2]] },
-  { label: "Manage", items: MORE_NAV.slice(3) },
+  { label: "", items: [...MAIN_NAV, MORE_NAV[0], MORE_NAV[1]] },
+  { label: "Look back", items: [MORE_NAV[2], MORE_NAV[3]] },
+  { label: "Manage", items: MORE_NAV.slice(4) },
 ];
 
 interface AppShellProps {

@@ -66,7 +66,7 @@ export default function ForecastPage() {
           <div className="grid gap-4 md:grid-cols-2 md:items-start">
             {outlook && month && (
               <div className={clsx("min-w-0", both && view !== "now" && "max-md:hidden")}>
-                <ThisMonth outlook={outlook} month={month} steadyIncome={!!pred?.income_steady} tiled={both} />
+                <ThisMonth outlook={outlook} month={month} tiled={both} />
               </div>
             )}
             {hasForecast && pred ? (

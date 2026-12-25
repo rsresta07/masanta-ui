@@ -8,7 +8,9 @@ import {
   createEntries,
   deleteTransaction,
   errorMessage,
+  fetchAllPages,
   getBudgetWorkspace,
+  getSavingsPlans,
   updateEntry,
   type EntryInput,
   type EntryKind,
@@ -16,21 +18,44 @@ import {
 import { BUCKET_ORDER, bucketLabel } from "../lib/buckets";
 import { formatMoney, normaliseCurrency } from "../lib/currency";
 import { askConfirm } from "../lib/confirm";
-import { formatDay, parseAmount, todayISO } from "../lib/format";
+import { formatNPR, parseAmount, todayISO } from "../lib/format";
 import { categoryOptions } from "../lib/look";
+import { SAVINGS_BUCKET } from "../lib/money";
 import { enqueueLine } from "../lib/offlineQueue";
-import { ENTRY_SHEET_EVENT, openQuickAdd, type EntrySheetRequest } from "../lib/quickAddEvent";
+import { ENTRY_SHEET_EVENT, openQuickAdd, type EntrySheetRequest, type EntryType } from "../lib/quickAddEvent";
 import { isNetworkError, monthForDate, planQuickLine, savePlan } from "../lib/quickEntry";
 import { CategoryIcon } from "./CategoryIcon";
-import { GoalHint } from "./GoalHint";
+import { DateField } from "./DateField";
 import { Sheet } from "./Sheet";
+import { Tabs } from "./Tabs";
 
-const KINDS: { value: EntryKind; label: string }[] = [
-  { value: "expense", label: "Spending" },
-  { value: "income", label: "Income" },
-  { value: "transfer", label: "Transfer" },
+const TYPES: { key: EntryType; label: string }[] = [
+  { key: "expense", label: "Spending" },
+  { key: "income", label: "Income" },
+  { key: "saving", label: "To a goal" },
+  { key: "lent", label: "Lent" },
+  { key: "borrowed", label: "Borrowed" },
+  { key: "transfer", label: "Transfer" },
 ];
+const SAVE: Record<EntryType, string> = {
+  expense: "Add spending",
+  income: "Add income",
+  saving: "Put into savings",
+  lent: "Add money lent",
+  borrowed: "Add money borrowed",
+  transfer: "Move money",
+};
+/** What an entry below 0 is. */
+const BACK: Partial<Record<EntryType, string>> = {
+  expense: "Edit money back",
+  saving: "Edit money taken out",
+  lent: "Edit money you got back",
+  borrowed: "Edit money you paid back",
+};
+const SPEND_BUCKETS = BUCKET_ORDER.filter((b) => b !== SAVINGS_BUCKET);
 const SHOWN_CATEGORIES = 8;
+/** The menu choice for savings that belong to no goal; a goal cannot be named this. */
+const OTHER = "\u0000other";
 const LAST_ACCOUNT = "qe-expense-account";
 const TEMPLATES = "quick-templates";
 
@@ -48,7 +73,7 @@ export function useRefreshMoney() {
   const queryClient = useQueryClient();
   return () =>
     Promise.all(
-      ["budget-workspace", "transactions", "insights", "allowances", "savings", "networth", "categories", "tags", "workbook-bucket-categories"].map(
+      ["budget-workspace", "transactions", "insights", "allowances", "savings", "networth", "loans", "categories", "tags", "workbook-bucket-categories"].map(
         (key) => queryClient.invalidateQueries({ queryKey: [key] }),
       ),
     );
@@ -77,7 +102,7 @@ export function EntrySheet() {
       <button
         type="button"
         onClick={() => (isOpen ? close() : openQuickAdd())}
-        aria-label={isOpen ? "Close" : "Add spending, income or a transfer"}
+        aria-label={isOpen ? "Close" : "Add an entry"}
         aria-expanded={isOpen}
         className="hidden lg:flex fixed bottom-6 right-6 z-50 size-14 rounded-2xl bg-primary text-primary-foreground shadow-lg items-center justify-center hover:opacity-90 active:scale-95 transition cursor-pointer"
       >
@@ -93,11 +118,17 @@ function EntryForm({ kind: firstKind, date: firstDate, entry, onClose }: EntrySh
   const months = useMemo(() => data?.months ?? [], [data]);
   const looks = useMemo(() => data?.looks ?? [], [data]);
 
-  const [kind, setKind] = useState<EntryKind>(entry?.kind ?? firstKind ?? "expense");
-  const refund = !!entry && entry.kind === "expense" && entry.amount < 0;
+  const { data: goals = [] } = useQuery({ queryKey: ["savings", "all"], queryFn: () => fetchAllPages(getSavingsPlans), retry: false });
+
+  const [type, setType] = useState<EntryType>(entry ? (entry.bucket === SAVINGS_BUCKET ? "saving" : entry.kind) : (firstKind ?? "expense"));
+  const kind: EntryKind = type === "saving" ? "expense" : type;
+  const loan = type === "lent" || type === "borrowed";
+  const back = !!entry && entry.amount < 0;
+  const [goal, setGoal] = useState(entry?.goal ?? "");
+  const [otherSaving, setOtherSaving] = useState(false);
   const [amount, setAmount] = useState(entry ? String(Math.abs(entry.amount)) : "");
   const [category, setCategory] = useState(entry?.category_name ?? "");
-  const [bucketPick, setBucketPick] = useState(entry?.bucket ?? "");
+  const [bucketPick, setBucketPick] = useState(entry && entry.bucket !== SAVINGS_BUCKET ? entry.bucket : "");
   const [name, setName] = useState(entry && entry.description !== entry.category_name ? entry.description : "");
   const [note, setNote] = useState(entry?.note ?? "");
   const [date, setDate] = useState(entry?.date ?? firstDate ?? todayISO());
@@ -116,12 +147,19 @@ function EntryForm({ kind: firstKind, date: firstDate, entry, onClose }: EntrySh
   const toAccount = toPick || (accounts.find((a) => a.account !== account)?.account ?? "");
 
   const options = useMemo(
-    () => (kind === "transfer" ? [] : categoryOptions(kind, looks, months)),
-    [kind, looks, months],
+    () =>
+      kind === "expense" || kind === "income"
+        ? categoryOptions(kind, looks, months).filter((o) => kind === "income" || (o.bucket === SAVINGS_BUCKET) === (type === "saving"))
+        : [],
+    [kind, type, looks, months],
   );
   const typed = category.trim().toLowerCase();
   const chosen = options.find((o) => o.name.toLowerCase() === typed);
   const bucket = bucketPick || chosen?.bucket || "Fundamentals";
+  const goalOf = (name: string) => goals.find((g) => g.name.toLowerCase() === name.trim().toLowerCase());
+  // A savings line needs no goal; then it is named like any category.
+  const namedSaving = type === "saving" && (otherSaving || goals.length === 0 || (category !== "" && !goalOf(category)));
+  const receives = kind === "income" || kind === "borrowed";
   // The field both finds a category and names a new one, so the grid never has to grow.
   const shown = useMemo(() => {
     const first = options.slice(0, SHOWN_CATEGORIES);
@@ -152,21 +190,23 @@ function EntryForm({ kind: firstKind, date: firstDate, entry, onClose }: EntrySh
     e.preventDefault();
     const value = parseAmount(amount);
     if (!(value > 0)) return setError("Enter an amount greater than 0.");
-    if (kind !== "transfer" && !category.trim()) return setError("Choose a category.");
+    if (loan && !name.trim()) return setError(type === "lent" ? "Enter who you lent it to." : "Enter who you borrowed it from.");
+    if (!loan && kind !== "transfer" && !category.trim()) return setError(type === "saving" ? "Choose a goal." : "Choose a category.");
     if (kind === "transfer" && (!account || !toAccount || account === toAccount)) {
       return setError(accounts.length < 2 ? "Add at least two accounts in Settings first." : "Pick two different accounts.");
     }
     if (!month) return setError("No month covers that date. Add the month under Budget first.");
     const input: EntryInput = {
       kind,
-      category: kind === "transfer" ? "" : (chosen?.name ?? category.trim()),
+      category: loan || kind === "transfer" ? "" : ((type === "saving" ? goalOf(category)?.name : undefined) ?? chosen?.name ?? category.trim()),
       name: name.trim(),
-      amount: refund && kind === "expense" ? -value : value,
+      amount: back ? -value : value,
       date,
       account,
       to_account: kind === "transfer" ? toAccount : "",
-      bucket: kind === "expense" ? bucket : "",
+      bucket: type === "saving" ? SAVINGS_BUCKET : kind === "expense" ? bucket : "",
       note: note.trim(),
+      goal: type === "saving" || kind === "transfer" ? "" : goal,
     };
     if (entry) return void run(() => updateEntry(entry.id, input), "Could not save your change.");
     localStorage.setItem(LAST_ACCOUNT, account);
@@ -198,51 +238,26 @@ function EntryForm({ kind: firstKind, date: firstDate, entry, onClose }: EntrySh
     </label>
   );
   const sendCurrency = kind === "transfer" ? normaliseCurrency(accounts.find((a) => a.account === account)?.currency) : "NPR";
-  const pickKind = (k: EntryKind) => {
-    setOneLine(false);
+  const pickTab = (t: EntryType | "line") => {
+    setOneLine(t === "line");
     setError("");
-    if (k === kind) return;
-    setKind(k);
+    if (t === "line" || t === type) return;
+    setType(t);
     setCategory("");
     setBucketPick("");
+    setGoal("");
+    setOtherSaving(false);
   };
   const alert = error && (
     <p role="alert" className="text-sm text-destructive">
       {error}
     </p>
   );
-  const tab = (on: boolean) =>
-    clsx(
-      "flex-1 h-10 px-2 lg:px-4 rounded-full text-sm font-medium whitespace-nowrap transition cursor-pointer",
-      on ? "bg-card text-foreground shadow-2xs" : "text-muted-foreground hover:text-foreground",
-    );
 
   return (
     <div className="px-4 pb-4 lg:p-5 space-y-3 lg:space-y-4">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h2 className="text-lg font-bold">{entry ? (refund ? "Edit money back" : "Edit entry") : "Add"}</h2>
-        {!refund && (
-          <div role="group" aria-label="What kind of entry" className="order-last w-full lg:order-none lg:w-auto lg:flex-1 flex gap-1 p-1 rounded-full bg-muted">
-            {KINDS.map((k) => (
-              <button key={k.value} type="button" aria-pressed={!oneLine && kind === k.value} onClick={() => pickKind(k.value)} className={tab(!oneLine && kind === k.value)}>
-                {k.label}
-              </button>
-            ))}
-            {!entry && (
-              <button
-                type="button"
-                aria-pressed={oneLine}
-                onClick={() => {
-                  setOneLine(true);
-                  setError("");
-                }}
-                className={tab(oneLine)}
-              >
-                One line
-              </button>
-            )}
-          </div>
-        )}
+      <div className="flex items-center gap-4">
+        <h2 className="text-lg font-bold">{entry ? ((back && BACK[type]) || "Edit entry") : "Add"}</h2>
         <div className="ml-auto flex items-center -mr-2">
           {entry && (
             <button
@@ -265,6 +280,15 @@ function EntryForm({ kind: firstKind, date: firstDate, entry, onClose }: EntrySh
           </button>
         </div>
       </div>
+
+      {!back && (
+        <Tabs
+          label="What kind of entry"
+          tabs={entry ? TYPES : [...TYPES, { key: "line" as const, label: "One line" }]}
+          value={oneLine ? "line" : type}
+          onChange={pickTab}
+        />
+      )}
 
       {oneLine ? (
         <>
@@ -292,85 +316,137 @@ function EntryForm({ kind: firstKind, date: firstDate, entry, onClose }: EntrySh
                 {accountSelect("From", account, setAccountPick, false)}
                 {accountSelect("To", toAccount, setToPick, false)}
               </>
+            ) : loan ? (
+              <label className="block space-y-1">
+                <span className="text-xs text-muted-foreground">{type === "lent" ? "Lent to" : "Borrowed from"}</span>
+                <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" autoComplete="off" className={field} />
+                <span className="block text-xs text-muted-foreground">
+                  {type === "lent"
+                    ? "Not counted as spending. It stays on your list until it is given back."
+                    : "Not counted as income. It stays on your list until you pay it back."}
+                </span>
+              </label>
             ) : (
               <>
-                <input
-                  type="text"
-                  aria-label="Find a category or name a new one"
-                  placeholder="Find or add a category"
-                  value={category}
-                  onChange={(e) => {
-                    setCategory(e.target.value);
-                    setBucketPick("");
-                  }}
-                  className={field}
-                />
-                <div role="group" aria-label="Category" className="grid grid-cols-4 gap-1">
-                  {shown.map((o) => {
-                    const on = o === chosen;
-                    return (
-                      <button
-                        key={o.name}
-                        type="button"
-                        aria-pressed={on}
-                        onClick={() => {
-                          setCategory(on ? "" : o.name);
-                          setBucketPick("");
-                        }}
-                        className={clsx(
-                          "flex flex-col items-center gap-1 rounded-xl px-1 py-1.5 lg:py-2 text-xs transition cursor-pointer",
-                          on ? "bg-primary/15 font-bold ring-2 ring-inset ring-primary" : "hover:bg-accent",
-                        )}
-                      >
-                        <CategoryIcon name={o.name} />
-                        <span className="w-full truncate text-center">{o.name}</span>
-                      </button>
-                    );
-                  })}
-                  {typed !== "" && shown.length === 0 && (
-                    <p className="col-span-4 flex items-center gap-3 rounded-xl bg-primary/10 px-3 py-2.5 text-sm">
-                      <CategoryIcon name={category} size="sm" />
-                      <span>
-                        New category: <span className="font-bold">{category.trim()}</span>
-                      </span>
-                    </p>
-                  )}
-                </div>
+                {type === "saving" && goals.length > 0 && (
+                  <label className="block space-y-1">
+                    <span className="text-xs text-muted-foreground">Goal</span>
+                    <select
+                      value={namedSaving ? OTHER : (goalOf(category)?.name ?? "")}
+                      onChange={(e) => {
+                        setOtherSaving(e.target.value === OTHER);
+                        setCategory(e.target.value === OTHER ? "" : e.target.value);
+                      }}
+                      className={field}
+                    >
+                      <option value="" disabled>
+                        Choose a goal
+                      </option>
+                      {goals.map((g) => (
+                        <option key={g.name} value={g.name}>
+                          {g.name} ({formatNPR(g.collected_total)}
+                          {g.target_amount > 0 && ` of ${formatNPR(g.target_amount)}`})
+                        </option>
+                      ))}
+                      <option value={OTHER}>Other savings, no goal</option>
+                    </select>
+                  </label>
+                )}
+                {type === "saving" && <p className="text-xs text-muted-foreground">Counted as saved, not spent.</p>}
+                {(type !== "saving" || namedSaving) && (
+                  <>
+                    <input
+                      type="text"
+                      aria-label="Find a category or name a new one"
+                      placeholder="Find or add a category"
+                      value={category}
+                      onChange={(e) => {
+                        setCategory(e.target.value);
+                        setBucketPick("");
+                      }}
+                      className={field}
+                    />
+                    <div role="group" aria-label="Category" className="grid grid-cols-4 gap-1">
+                      {shown.map((o) => {
+                        const on = o === chosen;
+                        return (
+                          <button
+                            key={o.name}
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() => {
+                              setCategory(on ? "" : o.name);
+                              setBucketPick("");
+                            }}
+                            className={clsx(
+                              "flex flex-col items-center gap-1 rounded-xl px-1 py-1.5 lg:py-2 text-xs transition cursor-pointer",
+                              on ? "bg-primary/15 font-bold ring-2 ring-inset ring-primary" : "hover:bg-accent",
+                            )}
+                          >
+                            <CategoryIcon name={o.name} />
+                            <span className="w-full truncate text-center">{o.name}</span>
+                          </button>
+                        );
+                      })}
+                      {typed !== "" && shown.length === 0 && (
+                        <p className="col-span-4 flex items-center gap-3 rounded-xl bg-primary/10 px-3 py-2.5 text-sm">
+                          <CategoryIcon name={category} size="sm" />
+                          <span>
+                            New category: <span className="font-bold">{category.trim()}</span>
+                          </span>
+                        </p>
+                      )}
+                    </div>
+                  </>
+                )}
               </>
             )}
           </div>
 
           <div className="flex flex-col gap-3">
-            {kind === "expense" && (
+            {type === "expense" && (
               <div role="group" aria-label="This counts as" className="space-y-1">
                 <p className="text-xs text-muted-foreground">This counts as</p>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {BUCKET_ORDER.map((b) => (
+                <div className="grid grid-cols-2 gap-1.5">
+                  {SPEND_BUCKETS.map((b) => (
                     <button key={b} type="button" aria-pressed={bucket === b} onClick={() => setBucketPick(b)} className={clsx(chip(bucket === b), "justify-center")}>
                       {bucketLabel(b)}
                     </button>
                   ))}
                 </div>
-                <GoalHint bucket={bucket} category={category} />
               </div>
             )}
             {kind !== "transfer" &&
               accounts.length > 0 &&
-              accountSelect(kind === "income" ? "Paid into" : "Paid from", account, setAccountPick, true)}
-            <div className="grid grid-cols-2 gap-3">
-              <label className="space-y-1 min-w-0">
-                <span className="text-xs text-muted-foreground">Title (optional)</span>
-                <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === "transfer" ? "Transfer" : category || "Lunch"} className={field} />
+              accountSelect(receives !== back ? "Paid into" : "Paid from", account, setAccountPick, true)}
+            {goals.length > 0 && type !== "saving" && kind !== "transfer" && (
+              <label className="block space-y-1">
+                <span className="text-xs text-muted-foreground">{receives ? "Put it into a goal" : "Use money from a goal"}</span>
+                <select value={goal} onChange={(e) => setGoal(e.target.value)} className={field}>
+                  <option value="">No goal</option>
+                  {goals
+                    .filter((g) => receives || g.collected_total > 0 || g.name === goal)
+                    .map((g) => (
+                      <option key={g.name} value={g.name}>
+                        {g.name} ({formatNPR(g.collected_total)})
+                      </option>
+                    ))}
+                </select>
               </label>
+            )}
+            <div className={clsx("grid gap-3", !loan && "grid-cols-2")}>
+              {!loan && (
+                <label className="space-y-1 min-w-0">
+                  <span className="text-xs text-muted-foreground">Title (optional)</span>
+                  <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === "transfer" ? "Transfer" : category || (type === "saving" ? "" : "Lunch")} className={field} />
+                </label>
+              )}
               <label className="space-y-1 min-w-0">
                 <span className="text-xs text-muted-foreground">Note (optional)</span>
                 <input type="text" value={note} onChange={(e) => setNote(e.target.value)} className={field} />
               </label>
             </div>
-            <label className="flex items-center justify-between gap-3">
-              <span className="text-sm">{formatDay(date)}</span>
-              <input type="date" aria-label="Date" required value={date} onChange={(e) => setDate(e.target.value)} className={clsx(field, "max-w-44")} />
-            </label>
+            <DateField label="Date" value={date} onChange={setDate} />
             {entry && !entry.linked && (
               <p className="text-xs text-muted-foreground">
                 This came from a list and is not part of the month&apos;s totals, so changing it does not change them.
@@ -382,7 +458,7 @@ function EntryForm({ kind: firstKind, date: firstDate, entry, onClose }: EntrySh
               disabled={busy || !data}
               className="mt-auto w-full h-12 shrink-0 rounded-full bg-primary text-primary-foreground text-base font-bold hover:opacity-90 transition cursor-pointer disabled:opacity-50"
             >
-              {busy ? "Saving..." : entry ? "Save changes" : kind === "income" ? "Add income" : kind === "transfer" ? "Move money" : "Add spending"}
+              {busy ? "Saving..." : entry ? "Save changes" : SAVE[type]}
             </button>
           </div>
         </form>

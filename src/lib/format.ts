@@ -20,10 +20,14 @@ export const BS_MONTH_NAMES = [
   "Kartik", "Mangsir", "Poush", "Magh", "Falgun", "Chaitra",
 ];
 
+/** "5,000" or "5,000.50": never rounded to whole rupees, so figures on a screen always add up. */
+export function exact(amount: number): string {
+  const v = Number.isFinite(amount) ? Math.round(amount * 100) / 100 || 0 : 0;
+  return v.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 });
+}
+
 export function formatNPR(amount: number): string {
-  if (amountsHidden()) return `NPR ${MASK}`;
-  const safe = Number.isFinite(amount) ? amount : 0;
-  return `NPR ${Math.round(safe).toLocaleString("en-US")}`;
+  return `NPR ${amountsHidden() ? MASK : exact(amount)}`;
 }
 
 export function formatShortDate(dateStr: string): string {
@@ -56,12 +60,7 @@ export function parseAmount(raw: string): number {
   return Number.isFinite(value) ? value : NaN;
 }
 
-/** A forecast is not exact to the rupee, so it is shown rounded (to 100, or to 10 when small). */
-export function formatAbout(amount: number): string {
-  const step = Math.abs(amount) >= 1000 ? 100 : 10;
-  return formatNPR(Math.round(amount / step) * step);
-}
-
+/** Short figures for chart axes only: "14.7k". */
 export function formatCompact(v: number): string {
   if (amountsHidden()) return MASK;
   if (Math.abs(v) >= 1_000_000) return `${Math.round(v / 100_000) / 10}M`;

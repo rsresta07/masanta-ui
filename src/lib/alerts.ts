@@ -100,7 +100,7 @@ export function insightAlerts(insights: Insights | undefined): SpendAlert[] {
     out.push({
       key: `${insights.month}:pace`,
       level: "warn",
-      text: `At this pace you will spend about ${formatNPR(insights.pace.projected)} this month, ${Math.round(insights.pace.pct_over)}% more than usual.`,
+      text: `At this pace you will spend ${formatNPR(insights.pace.projected)} this month, ${Math.round(insights.pace.pct_over)}% more than usual.`,
     });
   }
   return out;

@@ -9,6 +9,8 @@ import { pushLayer } from "../lib/backStack";
 const DESKTOP = "(min-width: 1024px)";
 const CLOSE_DISTANCE = 110;
 const CLOSE_SPEED = 600;
+/** Wait this long before opening a sheet from another one, so the first one's history step goes first. */
+export const SHEET_CLOSE_MS = 300;
 
 interface SheetProps {
   open: boolean;

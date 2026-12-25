@@ -12,10 +12,9 @@ import { dropLayer } from "../../lib/backStack";
 import { openQuickAdd } from "../../lib/quickAddEvent";
 import { useInfiniteList } from "../../lib/useInfiniteList";
 import { UNREAD_KEY, useNotificationsReady, useUnread } from "../../lib/useNotifications";
-import { Sheet } from "../Sheet";
+import { Sheet, SHEET_CLOSE_MS } from "../Sheet";
 
 const ICONS: Record<NotificationKind, LucideIcon> = { bills: CalendarClock, budget: Gauge, idle: PencilLine, summary: PieChart };
-const SHEET_CLOSE_MS = 300;
 const ADD_URL = "/?add=1";
 
 const when = (iso: string) =>

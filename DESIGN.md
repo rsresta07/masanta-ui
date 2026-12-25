@@ -116,6 +116,7 @@ Scrollbars are thin and in the primary green (`globals.css`). Below `lg` they ar
 - Labels: `text-xs text-muted-foreground mb-1` above the input.
 - Error state: `border-destructive` + `text-destructive text-xs mt-1`.
 - Group related fields under a heading, separated by spacing.
+- Dates: `DateField`, a Nepali calendar that opens in the form under its field, on a row of its own.
 
 ### Category icons
 - `CategoryIcon`: the category's emoji on a soft circle in its own color. These colors are user data and are the only ones allowed outside the tokens.
@@ -145,7 +146,8 @@ Scrollbars are thin and in the primary green (`globals.css`). Below `lg` they ar
 | Month date range | `D MMM YYYY → D MMM YYYY` (real Nepali month, e.g. `17 Nov 2026 → 15 Dec 2026`) plus `N-day month · M days left` |
 | Trend indicator | `TrendingUp` (rose) / `TrendingDown` (primary) / `Minus` (muted) from `lucide-react` |
 | Prediction | Big amount, then a bar with the low to high range, the likely mark, what is spent and the budget line |
-| Account balances | Tiles, "All accounts" first in the primary color |
+| Account balances | The total first in the primary color, then a tile for every account, empty ones too. On phones the tiles are one row to swipe, without a scrollbar |
+| Safe to spend a day | `DailySpend`: two figures side by side, from the accounts and from the budget, each with what is left |
 
 
 ---
@@ -215,7 +217,7 @@ Adaptive, not merely responsive. Below `lg` (1024px) the product is an installed
 5. **No browser furniture:** no `confirm` or `alert`, no visible scrollbars, no blue tap flash, no text selection on buttons and bars, no zoom on focusing a field (16px inputs), no rubber-band past the page.
 6. **The main button stays in reach:** pinned at the bottom of the sheet, full width, above the keyboard and home indicator.
 7. **Pressing answers at once** (`active:scale-95` or a tint). Pages and sheets move in under 250 ms, and not at all with `prefers-reduced-motion`.
-8. **Nothing scrolls sideways** except one row of `Tabs`. Tiles wrap into two columns at 320px and up.
+8. **Nothing scrolls sideways** except one row of `Tabs` and the accounts on Home. Tiles wrap into two columns at 320px and up.
 9. **Check at 320, 390 and 768px, light and dark,** before calling a screen done.
 
 ### Breakpoints

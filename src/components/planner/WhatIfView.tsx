@@ -47,7 +47,7 @@ export function WhatIfView() {
   const futureSpent = (month?.expenses ?? [])
     .filter((e) => e.bucket === "Future You")
     .reduce((s, e) => s + e.amount, 0);
-  const baselineValue = baseline !== null ? Math.max(0, parseAmount(baseline) || 0) : Math.round(futureSpent);
+  const baselineValue = baseline !== null ? Math.max(0, parseAmount(baseline) || 0) : Math.round(futureSpent * 100) / 100;
 
   const freed = spending.reduce((s, c) => s + (c.amount * (cuts[c.category] ?? 0)) / 100, 0);
 

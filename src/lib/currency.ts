@@ -1,3 +1,4 @@
+import { exact } from "./format";
 import { amountsHidden, MASK } from "./privacy";
 
 export const BASE_CURRENCY = "NPR";
@@ -38,10 +39,7 @@ export function convert(
 /** "NPR 5,000" or "USD 300.50". */
 export function formatMoney(amount: number, currency?: string): string {
   const c = normaliseCurrency(currency);
-  if (amountsHidden()) return `${c} ${MASK}`;
-  const safe = Number.isFinite(amount) ? amount : 0;
-  const digits = c === BASE_CURRENCY ? 0 : 2;
-  return `${c} ${safe.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: digits })}`;
+  return `${c} ${amountsHidden() ? MASK : exact(amount)}`;
 }
 
 /** Currency codes to offer in a picker: NPR first, then the rest alphabetically. */
@@ -62,4 +60,14 @@ export function totalInNPR(
     else total += v;
   }
   return { total, missing: [...missing] };
+}
+
+/** All the money in an account: what is free plus what it holds for goals. */
+export const heldIn = (a: { amount: number; in_goals?: number }) => Math.round((a.amount + (a.in_goals ?? 0)) * 100) / 100;
+
+/** "money to spend, NPR 5,000 of it for goals" */
+export function accountRole(a: { amount: number; currency?: string; savings?: boolean; in_goals?: number }): string {
+  const role = a.savings ? "savings" : "money to spend";
+  if (!a.in_goals) return role;
+  return `${role}, ${a.amount > 0 ? formatMoney(a.in_goals, a.currency) : "all"} of it for goals`;
 }

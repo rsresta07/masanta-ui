@@ -36,7 +36,7 @@ export function MoveMoneyModal({
       open={!!goal}
       onClose={onClose}
       title={goal ? `Move money: ${goal.name}` : ""}
-      subtitle={goal && `Holds ${formatNPR(goal.collected_total)} of ${formatNPR(goal.target_amount)}`}
+      subtitle={goal && `Holds ${formatNPR(goal.collected_total)}${goal.target_amount > 0 ? ` of ${formatNPR(goal.target_amount)}` : ""}`}
     >
       {/* Keyed by goal so every opening starts with a fresh form. */}
       {goal && <MoveForm key={goal.name} goal={goal} onClose={onClose} />}
@@ -78,7 +78,7 @@ function MoveForm({ goal, onClose }: { goal: SavingsPlanItem; onClose: () => voi
     try {
       await moveGoalMoney({ goal: goal.name, account, amount: value, direction });
       await Promise.all(
-        ["savings", "budget-workspace", "networth", "insights"].map((key) =>
+        ["savings", "budget-workspace", "transactions", "networth", "insights"].map((key) =>
           queryClient.invalidateQueries({ queryKey: [key] }),
         ),
       );
@@ -158,9 +158,7 @@ function MoveForm({ goal, onClose }: { goal: SavingsPlanItem; onClose: () => voi
         <p className="text-[11px] text-muted-foreground">
           {direction === "to_goal"
             ? "The account goes down, the goal goes up, and it shows as savings this month. Net worth does not change."
-            : "The goal goes down and the account goes up. It reduces this month's deposit first; any extra is added to this month's income as “Withdrawn from " +
-              goal.name +
-              "”. Net worth does not change."}
+            : "The goal goes down and the account goes up. It shows as taken from savings, not as income. Net worth does not change."}
         </p>
         {error && (
           <p role="alert" className="text-xs text-destructive">

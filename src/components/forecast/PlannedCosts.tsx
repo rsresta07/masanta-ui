@@ -21,6 +21,7 @@ import { categoryOptions } from "../../lib/look";
 import { addMonthsToLabel } from "../../lib/whatif";
 import { Card } from "../Card";
 import { CategoryIcon } from "../CategoryIcon";
+import { DateField } from "../DateField";
 import { Sheet } from "../Sheet";
 
 const field = "w-full h-11 px-3 rounded-md bg-background border border-input text-base lg:text-sm";
@@ -276,14 +277,10 @@ function PayForm({ plan, month, onDone, refresh }: { plan: PlannedCost; month: B
         void save(() => payPlannedCost(plan.id, { amount: value, date, account }));
       }}
     >
-      <div className="grid grid-cols-2 gap-3">
-        <Labelled label="What it cost (NPR)">
-          <input type="text" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className={clsx(field, "font-mono")} />
-        </Labelled>
-        <Labelled label="Paid on">
-          <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={field} />
-        </Labelled>
-      </div>
+      <Labelled label="What it cost (NPR)">
+        <input type="text" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className={clsx(field, "font-mono")} />
+      </Labelled>
+      <DateField label="Paid on" value={date} onChange={setDate} />
       {month.accounts.length > 0 && (
         <Labelled label="Paid from">
           <select value={account} onChange={(e) => setAccount(e.target.value)} className={field}>

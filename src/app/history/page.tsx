@@ -2,7 +2,7 @@
 
 import { Card } from "../../components/Card";
 import { bucketLabel } from "../../lib/buckets";
-import { splitExpenses } from "../../lib/money";
+import { monthFigures, SAVINGS_BUCKET, spendingOnly, startedWith } from "../../lib/money";
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import {
@@ -26,6 +26,7 @@ import {
   getBudgetHistory,
   updateBudgetMonth,
   type BudgetMonth,
+  type CategoryExpense,
 } from "../../api";
 import { formatDateRange, formatNPR } from "../../lib/format";
 
@@ -36,7 +37,9 @@ interface HistoryMonth {
   id: string;
   name: string;
   dateRange: string;
+  /** Money to spend at the start; the stored balance also holds the savings accounts. */
   startingBalance: number;
+  setAsideStart: number;
   income: number;
   budget: number;
   goalFundamentalsPct: number;
@@ -44,8 +47,9 @@ interface HistoryMonth {
   goalFuturePct: number;
   totalExpense: number;
   totalSaved: number;
+  lent: number;
   remaining: number;
-  expenses: { category: string; bucket: string; amount: number }[];
+  expenses: CategoryExpense[];
   incomes: { source: string; amount: number }[];
   accounts: { account: string; amount: number; currency?: string }[];
 }
@@ -95,13 +99,14 @@ export default function HistoryPage() {
       historyData?.pages.flatMap((p) => p.items) ?? [];
     return dbMonths.map((m) => {
         const expenses = m.expenses ?? [];
-        const { spent: totalExpense, saved: totalSaved } = splitExpenses(expenses);
+        const { spent: totalExpense, saved: totalSaved, lent, left } = monthFigures(m);
         return {
           id: m.id,
           
           name: m.name,
           dateRange: formatDateRange(m.start_date, m.end_date),
-          startingBalance: m.starting_balance,
+          startingBalance: startedWith(m),
+          setAsideStart: m.set_aside_start ?? 0,
           income: m.total_net_income,
           budget: m.budget,
           goalFundamentalsPct: m.goal_fundamentals_pct,
@@ -109,7 +114,8 @@ export default function HistoryPage() {
           goalFuturePct: m.goal_future_pct,
           totalExpense,
           totalSaved,
-          remaining: m.starting_balance + m.total_net_income - totalExpense - totalSaved,
+          lent,
+          remaining: left,
           expenses,
           incomes: m.incomes ?? [],
           accounts: m.accounts ?? [],
@@ -152,6 +158,9 @@ export default function HistoryPage() {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
+  /** A search hides some lines of a month. Saving replaces them all, so it must start from the full list. */
+  const allExpenses = (month: HistoryMonth) => months.find((m) => m.id === month.id)?.expenses ?? month.expenses;
+
   const persistMonth = async (
     month: HistoryMonth,
     nextExpenses?: { category: string; bucket: string; amount: number }[],
@@ -161,14 +170,14 @@ export default function HistoryPage() {
     setSaveError("");
     try {
       await updateBudgetMonth(month.id, {
-        starting_balance: draft?.startingBalance ?? month.startingBalance,
+        starting_balance: (draft?.startingBalance ?? month.startingBalance) + month.setAsideStart,
         total_net_income: draft?.income ?? month.income,
         budget: draft?.budget ?? month.budget,
         goal_fundamentals_pct: month.goalFundamentalsPct,
         goal_fun_pct: month.goalFunPct,
         goal_future_pct: month.goalFuturePct,
         incomes: month.incomes,
-        expenses: nextExpenses ?? month.expenses,
+        expenses: nextExpenses ?? allExpenses(month),
         accounts: month.accounts,
       });
       await Promise.all([
@@ -193,7 +202,7 @@ export default function HistoryPage() {
     if (!draft.category.trim() || Number.isNaN(amt) || amt <= 0) return;
 
     const next = [
-      ...month.expenses,
+      ...allExpenses(month),
       { category: draft.category.trim(), bucket: draft.bucket, amount: amt },
     ];
     setNewExpDrafts((prev) => ({
@@ -203,10 +212,41 @@ export default function HistoryPage() {
     await persistMonth(month, next);
   };
 
-  const handleRemoveExpense = async (month: HistoryMonth, index: number) => {
-    const next = month.expenses.filter((_, i) => i !== index);
+  const handleRemoveExpense = async (month: HistoryMonth, target: CategoryExpense) => {
+    const next = allExpenses(month).filter((e) => !(e.category === target.category && e.bucket === target.bucket));
     await persistMonth(month, next);
   };
+
+  const expenseRow = (month: HistoryMonth, exp: CategoryExpense) => (
+      <div
+        key={`${exp.bucket}-${exp.category}`}
+        className="flex items-center justify-between py-2.5 text-sm gap-3"
+      >
+        <div className="min-w-0">
+          <span className="font-medium text-foreground">
+            {exp.category}
+          </span>
+          <span className="ml-2 text-xs text-muted-foreground">
+            {bucketLabel(exp.bucket)}
+          </span>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="font-mono tabular-nums font-medium text-foreground">
+            {formatNPR(exp.amount)}
+          </span>
+          <button
+              type="button"
+              onClick={() =>
+                handleRemoveExpense(month, exp)
+              }
+              aria-label={`Remove ${exp.category}`}
+              className="flex items-center justify-center min-h-8 min-w-8 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+            >
+              <Trash2 className="size-3.5" />
+            </button>
+        </div>
+      </div>
+  );
 
   return (
     <AppShell
@@ -265,6 +305,8 @@ export default function HistoryPage() {
           <div className="space-y-4">
             {filteredMonths.map((month) => {
               const isExpanded = !!expandedIds[month.id];
+              const spending = spendingOnly(month.expenses);
+              const savings = month.expenses.filter((e) => e.bucket === SAVINGS_BUCKET);
               const draft = draftInputs[month.id] ?? {
                 startingBalance: month.startingBalance,
                 income: month.income,
@@ -304,7 +346,7 @@ export default function HistoryPage() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 lg:gap-6 text-xs pl-6 lg:pl-0">
+                    <div className="grid grid-cols-2 sm:grid-cols-5 lg:flex gap-4 lg:gap-6 text-xs pl-6 lg:pl-0">
                       <div>
                         <p className="text-muted-foreground">Income</p>
                         <p className="font-mono tabular-nums font-medium text-primary">
@@ -324,11 +366,17 @@ export default function HistoryPage() {
                         </p>
                       </div>
                       <div>
-                        <p className="text-muted-foreground">Saved</p>
+                        <p className="text-muted-foreground">{month.totalSaved < 0 ? "From savings" : "Saved"}</p>
                         <p className="font-mono tabular-nums font-medium text-primary">
-                          {formatNPR(month.totalSaved)}
+                          {formatNPR(Math.abs(month.totalSaved))}
                         </p>
                       </div>
+                      {month.lent !== 0 && (
+                        <div>
+                          <p className="text-muted-foreground">{month.lent > 0 ? "Lent out" : "Borrowed"}</p>
+                          <p className="font-mono tabular-nums font-medium text-foreground">{formatNPR(Math.abs(month.lent))}</p>
+                        </div>
+                      )}
                       <div>
                         <p className="text-muted-foreground">Left</p>
                         <p
@@ -502,44 +550,17 @@ export default function HistoryPage() {
                       )}
 
                       {/* Expense List */}
-                      {month.expenses.length === 0 ? (
+                      {spending.length === 0 ? (
                         <p className="text-xs text-muted-foreground py-2">
-                          No category expenses recorded for this month.
+                          No spending to show for this month.
                         </p>
                       ) : (
-                        <div className="divide-y divide-border">
-                          {month.expenses.map((exp, idx) => (
-                            <div
-                              key={`${month.id}-${exp.category}-${idx}`}
-                              className="flex items-center justify-between py-2.5 text-sm gap-3"
-                            >
-                              <div className="min-w-0">
-                                <span className="font-medium text-foreground">
-                                  {exp.category}
-                                </span>
-                                <span className="ml-2 text-xs text-muted-foreground">
-                                  {bucketLabel(exp.bucket)}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-2 shrink-0">
-                                <span className="font-mono tabular-nums font-medium text-foreground">
-                                  {formatNPR(exp.amount)}
-                                </span>
-                                {(
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleRemoveExpense(month, idx)
-                                    }
-                                    aria-label={`Remove ${exp.category}`}
-                                    className="flex items-center justify-center min-h-8 min-w-8 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
-                                  >
-                                    <Trash2 className="size-3.5" />
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          ))}
+                        <div className="divide-y divide-border">{spending.map((exp) => expenseRow(month, exp))}</div>
+                      )}
+                      {savings.length > 0 && (
+                        <div>
+                          <h3 className="text-xs font-medium text-muted-foreground">Moved to savings, not spent</h3>
+                          <div className="divide-y divide-border">{savings.map((exp) => expenseRow(month, exp))}</div>
                         </div>
                       )}
                     </div>

@@ -1,4 +1,5 @@
 import type { BudgetMonth } from "../api";
+import { startedWith } from "./money";
 
 export const BUCKET_ORDER = ["Fundamentals", "Fun Bucket", "Future You"] as const;
 
@@ -33,11 +34,11 @@ type MonthLike = Pick<
   | "goal_fundamentals_pct"
   | "goal_fun_pct"
   | "goal_future_pct"
->;
+> & { set_aside_start?: number };
 
-/** Everything available to the month: carried-over balance plus income. */
-export function moneyPool(m: Pick<MonthLike, "starting_balance" | "total_net_income">): number {
-  return m.starting_balance + m.total_net_income;
+/** Everything available to the month: carried-over money to spend plus income. */
+export function moneyPool(m: Pick<MonthLike, "starting_balance" | "total_net_income" | "set_aside_start">): number {
+  return startedWith(m) + m.total_net_income;
 }
 
 /**

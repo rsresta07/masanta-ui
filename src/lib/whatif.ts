@@ -61,7 +61,7 @@ export function goalOutlook(
     const to = new Date(`${goal.target_date}T00:00:00`);
     if (!Number.isNaN(to.getTime())) {
       monthsToDate = monthsUntil(to, today);
-      neededPerMonth = monthsToDate > 0 ? Math.ceil(remaining / monthsToDate) : remaining;
+      neededPerMonth = monthsToDate > 0 ? Math.ceil((remaining / monthsToDate) * 100) / 100 : remaining;
     }
   }
   const onTrack =
