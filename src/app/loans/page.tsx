@@ -6,6 +6,7 @@ import { Plus } from "lucide-react";
 import { createEntries, errorMessage, getBudgetWorkspace, getLoans, pickCurrentMonth, type Loan } from "../../api";
 import { AppShell } from "../../components/AppShell";
 import { Card } from "../../components/Card";
+import { DateField } from "../../components/DateField";
 import { useRefreshMoney } from "../../components/EntrySheet";
 import { Sheet } from "../../components/Sheet";
 import { formatMoney } from "../../lib/currency";
@@ -140,10 +141,7 @@ function Settle({ loan, onDone }: { loan: Loan; onDone: () => void }) {
           ))}
         </select>
       </label>
-      <label className="block space-y-1">
-        <span className="text-xs text-muted-foreground">Date</span>
-        <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={field} />
-      </label>
+      <DateField label="Date" value={date} onChange={setDate} />
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}

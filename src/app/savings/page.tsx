@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, History, Target, Plus, Pencil, Trash2 } from "lucide-react";
 import { AppShell } from "../../components/AppShell";
+import { DateField } from "../../components/DateField";
 import {
   deleteSavingsPlan,
   getTransactions,
@@ -535,17 +536,7 @@ export default function SavingsPage() {
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs text-muted-foreground mb-1">
-              Finish by (optional)
-            </label>
-            <input
-              type="date"
-              value={targetDate}
-              onChange={(e) => setTargetDate(e.target.value)}
-              className="w-full h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm font-mono tabular-nums"
-            />
-          </div>
+          <DateField label="Finish by (optional)" value={targetDate} onChange={setTargetDate} optional />
 
           <div>
             <label className="block text-xs text-muted-foreground mb-1">

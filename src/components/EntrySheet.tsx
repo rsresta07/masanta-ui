@@ -18,13 +18,14 @@ import {
 import { BUCKET_ORDER, bucketLabel } from "../lib/buckets";
 import { formatMoney, normaliseCurrency } from "../lib/currency";
 import { askConfirm } from "../lib/confirm";
-import { formatDay, formatNPR, parseAmount, todayISO } from "../lib/format";
+import { formatNPR, parseAmount, todayISO } from "../lib/format";
 import { categoryOptions } from "../lib/look";
 import { SAVINGS_BUCKET } from "../lib/money";
 import { enqueueLine } from "../lib/offlineQueue";
 import { ENTRY_SHEET_EVENT, openQuickAdd, type EntrySheetRequest, type EntryType } from "../lib/quickAddEvent";
 import { isNetworkError, monthForDate, planQuickLine, savePlan } from "../lib/quickEntry";
 import { CategoryIcon } from "./CategoryIcon";
+import { DateField } from "./DateField";
 import { Sheet } from "./Sheet";
 import { Tabs } from "./Tabs";
 
@@ -445,10 +446,7 @@ function EntryForm({ kind: firstKind, date: firstDate, entry, onClose }: EntrySh
                 <input type="text" value={note} onChange={(e) => setNote(e.target.value)} className={field} />
               </label>
             </div>
-            <label className="flex items-center justify-between gap-3">
-              <span className="text-sm">{formatDay(date)}</span>
-              <input type="date" aria-label="Date" required value={date} onChange={(e) => setDate(e.target.value)} className={clsx(field, "max-w-44")} />
-            </label>
+            <DateField label="Date" value={date} onChange={setDate} />
             {entry && !entry.linked && (
               <p className="text-xs text-muted-foreground">
                 This came from a list and is not part of the month&apos;s totals, so changing it does not change them.
