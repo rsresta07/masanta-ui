@@ -42,3 +42,12 @@ yarn-error.log*
 next-env.d.ts
 
 /tmp
+
+# Private money data: Cashew exports, app backups, workbooks. Never commit these.
+cashew-db*
+*.sqlite
+*.sqlite-*
+*.db
+budget-backup-*.json
+budget-ledger-*.csv
+*.xlsx
