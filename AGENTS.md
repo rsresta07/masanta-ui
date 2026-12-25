@@ -30,7 +30,7 @@ Authoritative rules for the Next.js 16 App Router frontend. Read `DESIGN.md` for
 - **F-7** Verify every change with `npm run lint && npm run build` from `budget-predictor-next/`.
 - **F-8** Tooltips (hover, focus or tap-to-toggle info popovers) open after a 250 ms delay (acceptable range 200–300 ms) and close immediately on mouse-leave or blur; a tap/click opens at once. Keep the delay in a named constant, never an inline literal, and keep every tooltip reachable by keyboard focus (`aria-label`, `role="tooltip"`).
 - **F-9** Bucket targets come only from `bucketTargets()` (`src/lib/buckets.ts`). Future You deposits are never counted as spending in totals, forecasts or alerts.
-- **F-10** "Spent" is Fundamentals + Fun; "Saved" is Future You. Show them as separate figures and never add Saved into an expense total. Use `splitExpenses` / `monthFigures` from `src/lib/money.ts` instead of summing `expenses` by hand. Left = carry-over + income - spent - saved.
+- **F-10** "Spent" is Fundamentals + Fun; "Saved" is Future You. Show them as separate figures and never add Saved into an expense total. Use `splitExpenses` / `monthFigures` from `src/lib/money.ts` instead of summing `expenses` by hand. Left = carry-over + income - spent - saved. Goal money never appears in a list, chart or filter of spending (use `spendingOnly`): it gets its own "Moved to savings" group, and its target and progress live on Goals. Accounts the person marked as savings are not money to spend: read a month only through `startedWith` and `monthFigures`, never `starting_balance` or `closing_balance` directly, and add `set_aside_start` back when saving a typed start.
 
 - **F-11** Offline: anything added in the entry sheet queues when the request never reached the server (`isNetworkError`), kept in `lib/offlineQueue.ts` and sent by `OfflineSync`. A one-line entry is planned again against fresh months (`lib/quickEntry.ts` is the single place that turns a line into entries); a form entry is sent as it was. Edits and other forms are not queued. The service worker (`public/sw.js`) must never cache API traffic (`next dev` registers it as `/sw.js?dev=1`, which caches nothing).
 - **F-12** Shared budgets: the active budget is `localStorage["workspace-id"]`, sent as `X-Workspace` by the axios interceptor in `src/api.ts`; switching reloads the page. Never send it from components directly.
@@ -76,14 +76,15 @@ The system mirrors the `Budget Tracking.xlsx` workbook structure:
 | `/me` | GET | Name, email, picture |
 | `/entries` | POST | `{entries: [...]}`, 1 to 50, all or nothing. Fields: `kind`, `category`, `name`, `amount`, `date`, `account`, `to_account`, `bucket`, `note` |
 | `/entries/:id` | PUT | Change an entry; the month, accounts and goals follow |
-| `/transactions` | GET | Paged entries: `page`, `limit` (max 20), `search`, `category`, `account`, `kind`, `from`, `to`; answers `{items,total,page,limit,has_more,summary}` like every list endpoint, `summary` = `{spent,income,categories}` |
+| `/transactions` | GET | Paged entries: `page`, `limit` (max 20), `search`, `category`, `account`, `kind`, `from`, `to`; answers `{items,total,page,limit,has_more,summary}` like every list endpoint, `summary` = `{spent,saved,income,categories}`. `kind=saving` lists money moved to savings; `kind=expense` leaves it out |
 | `/transactions/:id` | DELETE | Delete an entry and undo what it changed |
 | `/transactions/totals` | GET | Top category totals for the charts |
 | `/categories` | GET/POST | Paged categories with `summary`; POST takes `name`, `icon`, `color`, `bucket` |
 | `/categories/:id` | PUT/DELETE | Change icon, color and bucket / remove |
 | `/import/cashew/preview`, `/import/cashew` | POST | Cashew export file: preview writes nothing, the second one saves. Repeating it is safe |
 | `/budget/savings/move` | POST | Move NPR between an account and a goal in the current month (`goal`, `account`, `amount`, `direction` = `to_goal` or `to_account`). Changes the account, the goal (ledger row) and the month sheet together; net worth is unchanged |
-| `/budget/savings` | GET/POST | Savings goals (paged GET with `summary`). Saving a month moves a goal named like a Future You expense by the change in that expense |
+| `/budget/accounts/savings` | PUT | `{account, savings}`: whether an account is savings or money to spend. Moves no money. Months carry `accounts[].savings`, `set_aside_start` and `set_aside` (NPR) |
+| `/budget/savings` | GET/POST | Savings goals (paged GET with `summary` = `{total_saved,total_target,toward_target}`; `toward_target` counts savings only up to each target and is what progress uses). A goal may have `target_amount` 0: show only what it holds. Saving a month moves a goal named like a Future You expense by the change in that expense |
 | `/transactions/preview` | POST | CSV headers, sample rows and a guessed column mapping |
 | `/transactions/bulk` | POST | Bulk CSV import; optional `date_col`, `desc_col`, `amount_col`, `has_header` form fields; skips duplicates and returns `imported_count`, `duplicate_count`, `invalid_count` |
 | `/budget/months` | GET | Full workspace: months, plan, `prediction` (next month), `outlook` (this month), `looks` (category icon and color), `rates` |
@@ -122,3 +123,13 @@ The system mirrors the `Budget Tracking.xlsx` workbook structure:
 | `/export` | GET | `?format=json` full backup or `?format=csv` ledger, sent as a download |
 | `/budget/recurring/:id` | DELETE | Remove a recurring rule |
 | `/budget/import-xlsx` | POST | Import `Budget Tracking.xlsx` into DB |
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

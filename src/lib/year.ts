@@ -1,6 +1,6 @@
 import type { BudgetMonth } from "../api";
 import { BS_MONTH_NAMES } from "./format";
-import { splitExpenses } from "./money";
+import { monthFigures } from "./money";
 
 export type YearBasis = "bs" | "fiscal";
 
@@ -70,7 +70,7 @@ export function summariseYears(months: BudgetMonth[], basis: YearBasis): YearSum
       cats.set(y.key, new Map());
       sources.set(y.key, new Map());
     }
-    const { spent, saved } = splitExpenses(m.expenses);
+    const { spent, saved } = monthFigures(m);
     const income = m.total_net_income;
     s.rows.push({ name: m.name, income, spent, saved, left: income - spent - saved });
     s.income += income;

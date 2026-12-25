@@ -5,6 +5,7 @@ import { AlertTriangle, CheckCircle2, ChevronRight, CircleDashed } from "lucide-
 import { clsx } from "clsx";
 import type { BudgetMonth, Outlook } from "../../api";
 import { formatAbout, formatNPR } from "../../lib/format";
+import { monthFigures, startedWith } from "../../lib/money";
 import { outlookText } from "../../lib/forecast";
 import { Card } from "../Card";
 import { EyeButton } from "../EyeButton";
@@ -19,10 +20,9 @@ const TONE = {
 } as const;
 
 /** The current month's prediction: what it will have cost by its last day, and what stays. */
-export function ThisMonth({ outlook: o, month, steadyIncome, tiled }: {
+export function ThisMonth({ outlook: o, month, tiled }: {
   outlook: Outlook;
   month: BudgetMonth;
-  steadyIncome: boolean;
   /** The amount is already in a tile above on phones. */
   tiled: boolean;
 }) {
@@ -30,16 +30,15 @@ export function ThisMonth({ outlook: o, month, steadyIncome, tiled }: {
   const planned = o.planned ?? 0;
   const { icon: Icon, color } = TONE[text.tone];
   const guessing = o.status === "unknown" && o.projected <= o.spent;
+  // Only what really happened: income that has not come in is never shown as money you have.
+  const { spent, saved, lent, left } = monthFigures(month);
   const rows: MoneyRow[] = [
-    { label: "You started with", value: month.starting_balance },
-    {
-      label: "Income",
-      hint: o.income_to_come > 0 ? (steadyIncome ? "Your usual pay, not added yet" : "Usual income, not added yet") : undefined,
-      value: o.income + o.income_to_come,
-    },
-    { label: guessing ? "Spent so far" : "Likely spending", value: -o.projected },
+    { label: "You started with", value: startedWith(month) },
+    { label: "Income", value: month.total_net_income },
+    { label: "Spent so far", value: -spent },
   ];
-  if (o.saved > 0) rows.push({ label: "Put into savings", value: -o.saved });
+  if (saved !== 0) rows.push({ label: saved > 0 ? "Put into savings" : "Taken from savings", value: -saved });
+  if (lent !== 0) rows.push({ label: lent > 0 ? "Lent out" : "Borrowed or given back", value: -lent });
 
   return (
     <Card aria-labelledby="this-month" className="space-y-4 md:space-y-5">
@@ -96,10 +95,8 @@ export function ThisMonth({ outlook: o, month, steadyIncome, tiled }: {
             <>
               You can spend <span className="amt text-lg font-bold">{formatNPR(Math.floor(o.safe_per_day))}</span> a day
             </>
-          ) : o.income_to_come > 0 ? (
-            "Hold off spending until your pay comes in"
           ) : (
-            "Nothing is left to spend this month"
+            "Nothing is left to spend right now"
           )}
         </p>
         {(o.kept_back > 0 || planned > 0) && o.safe_to_spend > 0 && (
@@ -114,11 +111,9 @@ export function ThisMonth({ outlook: o, month, steadyIncome, tiled }: {
       </div>
 
       <MoneyRows
+        exact
         rows={rows}
-        total={{
-          label: guessing ? "Left now" : "Left when the month ends",
-          value: month.starting_balance + o.income + o.income_to_come - o.projected - o.saved,
-        }}
+        total={{ label: "Left now", value: left }}
       />
       <Link href="/workbook" className="flex items-center justify-between min-h-11 -mb-2 text-sm font-medium text-primary hover:opacity-80">
         See the budget

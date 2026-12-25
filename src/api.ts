@@ -65,15 +65,15 @@ export const loginWithGoogle = async (credential: string): Promise<Me> => {
   return response.data;
 };
 
-export type EntryKind = "expense" | "income" | "transfer";
+export type EntryKind = "expense" | "income" | "transfer" | "lent" | "borrowed";
 
 /** What the add and edit form sends. A transfer amount is in the sending account's currency. */
 export interface EntryInput {
   kind: EntryKind;
   category: string;
-  /** Defaults to the category when empty. */
+  /** Defaults to the category when empty. For a loan, the other person. */
   name: string;
-  /** NPR. Negative on an expense means money back. */
+  /** NPR. Negative: money back, a loan given back, or money taken out of savings. */
   amount: number;
   /** YYYY-MM-DD; picks the month it counts in. */
   date: string;
@@ -81,6 +81,8 @@ export interface EntryInput {
   to_account: string;
   bucket: string;
   note: string;
+  /** The goal that paid for this, or that income or borrowed money went into. */
+  goal?: string;
 }
 
 export interface Transaction {
@@ -94,14 +96,17 @@ export interface Transaction {
   account: string;
   to_account: string;
   note: string;
+  goal?: string;
   /** Counted in its month. Bank statement rows are only listed. */
   linked: boolean;
-  /** Income minus spending of that whole day. */
+  /** Income minus spending of that whole day; savings are neither. */
   day_total?: number;
 }
 
 export interface TransactionSummary {
   spent: number;
+  /** Moved to savings and goals; never part of `spent`. */
+  saved?: number;
   income: number;
   /** Every category that has transactions, for the filter menu. */
   categories: string[];
@@ -110,7 +115,10 @@ export interface TransactionSummary {
 export interface TransactionFilters {
   category?: string;
   account?: string;
-  kind?: EntryKind;
+  /** Everything that went into or out of this goal. */
+  goal?: string;
+  /** "saving" lists only money moved to savings; "expense" leaves it out. "loan" is lent and borrowed. */
+  kind?: EntryKind | "saving" | "loan";
   from?: string;
   to?: string;
 }
@@ -121,6 +129,17 @@ export const getTransactions = async (
   const response = await axios.get(`${API_BASE}/transactions`, { params });
   return response.data;
 };
+
+/** What is still open with one person. */
+export interface Loan {
+  kind: "lent" | "borrowed";
+  person: string;
+  amount: number;
+  /** YYYY-MM-DD */
+  since: string;
+}
+
+export const getLoans = async (): Promise<Loan[]> => (await axios.get(`${API_BASE}/loans`)).data;
 
 /** Saves entries all together or not at all; month totals, accounts and goals follow. */
 export const createEntries = async (entries: EntryInput[]): Promise<{ ids: string[] }> => {
@@ -324,6 +343,12 @@ export interface Outlook {
   festival?: string;
 }
 
+/** Part of a goal's money, in NPR. An empty account means it was never written down. */
+export interface GoalMoney {
+  account: string;
+  amount: number;
+}
+
 export interface SavingsPlanItem {
   name: string;
   target_amount: number;
@@ -335,6 +360,10 @@ export interface SavingsPlanItem {
   /** Average monthly deposit over the last finished months. */
   monthly_pace?: number;
   pace_months?: number;
+  /** The accounts that hold the money now. */
+  places?: GoalMoney[];
+  /** The accounts (or income) the money came from. */
+  sources?: GoalMoney[];
 }
 
 export interface CategoryExpense {
@@ -348,6 +377,10 @@ export interface AccountBalance {
   amount: number;
   /** ISO code the balance is held in; missing or empty means NPR. */
   currency?: string;
+  /** Kept apart from money to spend, by the person's choice. */
+  savings?: boolean;
+  /** Goal money the account holds on top of `amount`, in its currency. Running month only; see `heldIn`. */
+  in_goals?: number;
 }
 
 export interface IncomeItem {
@@ -387,6 +420,11 @@ export interface BudgetMonth {
   is_current: boolean;
   /** starting_balance + income - expenses; carried into the next month. */
   closing_balance: number;
+  /** NPR in savings accounts at the start and now; part of the two balances above. Use `lib/money.ts`. */
+  set_aside_start?: number;
+  set_aside?: number;
+  /** Lent out minus given back and borrowed. Neither spending nor income. */
+  lent?: number;
 }
 
 export interface BudgetWorkspaceResponse {
@@ -588,6 +626,8 @@ export const importWorkbookToDB = async (file: File) => {
 export interface SavingsSummary {
   total_saved: number;
   total_target: number;
+  /** Savings counted up to each goal's target. Missing on an older API. */
+  toward_target?: number;
 }
 
 export const getSavingsPlans = async (
@@ -607,6 +647,11 @@ export const upsertSavingsPlan = async (data: {
 }) => {
   const response = await axios.post(`${API_BASE}/budget/savings`, data);
   return response.data;
+};
+
+/** Chooses whether an account is money to spend or savings. Moves no money. */
+export const setAccountSavings = async (account: string, savings: boolean): Promise<void> => {
+  await axios.put(`${API_BASE}/budget/accounts/savings`, { account, savings });
 };
 
 export const deleteSavingsPlan = async (name: string) => {
@@ -816,6 +861,8 @@ export interface NetWorthPoint {
   liabilities: number;
   /** What the savings goals held at the start of this month. */
   savings?: number;
+  /** Owed to you minus what you owe people; part of net_worth. */
+  loans?: number;
   /** Income on the month sheet that no account balance reflects yet (newest point only). */
   unassigned?: number;
   net_worth: number;
@@ -1045,7 +1092,8 @@ export interface CashewPreview {
   transactions: number;
   months: { name: string; income: number; spent: number; saved: number; in_app: boolean }[];
   categories: { name: string; bucket: string; icon: string; color: string; known: boolean; total: number; monthly: number }[];
-  accounts: { name: string; amount: number; currency: string }[];
+  /** savings: the choice made before or a suggestion. */
+  accounts: { name: string; amount: number; currency: string; savings?: boolean; in_goals?: number }[];
   goals: { name: string; target: number; saved: number; in_app: boolean }[];
   recurring: { name: string; kind: "expense" | "income"; amount: number; frequency: string }[];
   limits: number;
@@ -1067,6 +1115,8 @@ export interface CashewOptions {
   goals: boolean;
   recurring: boolean;
   limits: boolean;
+  /** Accounts kept apart from money to spend. */
+  savings_accounts: string[];
 }
 
 export interface CashewResult {

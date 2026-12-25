@@ -16,7 +16,7 @@ import {
 import { BUCKET_ORDER, bucketLabel } from "../lib/buckets";
 import { lookOf } from "../lib/look";
 import { CategoryIcon } from "./CategoryIcon";
-import { formatMoney } from "../lib/currency";
+import { AccountSwitch } from "./AccountChooser";
 import { formatNPR, formatShortDate } from "../lib/format";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -29,6 +29,7 @@ export function CashewImport() {
   const [buckets, setBuckets] = useState<Record<string, string>>({});
   const [existing, setExisting] = useState<"keep" | "replace">("keep");
   const [parts, setParts] = useState({ transactions: true, goals: true, recurring: true, limits: true });
+  const [savingsAccounts, setSavingsAccounts] = useState<string[]>([]);
   const [showAll, setShowAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -42,6 +43,7 @@ export function CashewImport() {
       const p = await previewCashew(f);
       setFile(f);
       setPreview(p);
+      setSavingsAccounts(p.accounts.filter((a) => a.savings).map((a) => a.name));
       setBuckets(Object.fromEntries(p.categories.map((c) => [c.name, c.bucket])));
     } catch (e) {
       setError(errorMessage(e, "Could not read that file."));
@@ -56,7 +58,7 @@ export function CashewImport() {
     setBusy(true);
     setError("");
     try {
-      setResult(await importCashew(file, { existing, buckets, ...parts }));
+      setResult(await importCashew(file, { existing, buckets, ...parts, savings_accounts: savingsAccounts }));
       await queryClient.invalidateQueries();
     } catch (e) {
       setError(errorMessage(e, "Could not import. Nothing was changed."));
@@ -151,9 +153,9 @@ export function CashewImport() {
   }
 
   const notes = [
-    preview.transfers > 0 && `${plural(preview.transfers, "transfer or balance fix", "transfers and balance fixes")} are not counted as income or spending.`,
+    preview.transfers > 0 && `${plural(preview.transfers, "transfer or balance fix", "transfers and balance fixes")} come along too, not counted as income or spending.`,
     preview.unpaid > 0 && `${plural(preview.unpaid, "unpaid or upcoming entry", "unpaid or upcoming entries")} are left out until paid.`,
-    preview.loans > 0 && `${plural(preview.loans, "loan entry", "loan entries")} are not counted as income or spending.`,
+    preview.loans > 0 && `${plural(preview.loans, "loan entry", "loan entries")} go to Lent and borrowed, not counted as income or spending.`,
     (preview.no_rate ?? []).length > 0 && `No exchange rate for ${(preview.no_rate ?? []).join(", ")}, so those amounts are left out.`,
   ].filter(Boolean);
   const partRows = [
@@ -261,14 +263,34 @@ export function CashewImport() {
 
       {preview.accounts.length > 0 && (
         <section className="space-y-1">
-          <h3 className="text-sm font-bold">Your accounts will show</h3>
-          <dl className="text-sm divide-y divide-border">
+          <h3 className="text-sm font-bold">Which accounts do you spend from?</h3>
+          <p className="text-xs text-muted-foreground">
+            Turn off the ones you save in. You can change this later under Goals.
+          </p>
+          <div className="divide-y divide-border">
             {preview.accounts.map((a) => (
-              <div key={a.name} className="flex justify-between py-2">
-                <dt className="text-muted-foreground">{a.name}</dt>
-                <dd className="font-mono">
-                  {formatMoney(a.amount, a.currency)}
-                </dd>
+              <AccountSwitch
+                key={a.name}
+                account={{ ...a, account: a.name }}
+                spend={!savingsAccounts.includes(a.name)}
+                onChange={(spend) => setSavingsAccounts((s) => (spend ? s.filter((n) => n !== a.name) : [...s, a.name]))}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {preview.goals.some((g) => g.saved > 0) && (
+        <section className="space-y-1">
+          <h3 className="text-sm font-bold">Kept apart in goals</h3>
+          <p className="text-xs text-muted-foreground">
+            Not counted as money to spend. You find it under Goals.
+          </p>
+          <dl className="text-sm divide-y divide-border">
+            {preview.goals.filter((g) => g.saved > 0).map((g) => (
+              <div key={g.name} className="flex justify-between py-2">
+                <dt className="text-muted-foreground">{g.name}</dt>
+                <dd className="font-mono">{formatNPR(g.saved)}</dd>
               </div>
             ))}
           </dl>

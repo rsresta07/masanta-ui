@@ -8,9 +8,10 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { AppShell } from "../../components/AppShell";
 import { axisTick, ChartTooltip, shortMonth } from "../../components/ChartTooltip";
 import { errorMessage, getBudgetWorkspace, pickCurrentMonth } from "../../api";
-import { BUCKET_ORDER, bucketLabel } from "../../lib/buckets";
+import { SPENDING_BUCKETS } from "../../lib/alerts";
+import { bucketLabel } from "../../lib/buckets";
 import { formatCompact, formatNPR } from "../../lib/format";
-import { SAVINGS_BUCKET, splitExpenses } from "../../lib/money";
+import { monthFigures, SAVINGS_BUCKET } from "../../lib/money";
 
 type Row = { month: string } & Record<string, string | number>;
 interface Series {
@@ -26,7 +27,6 @@ const FLOW: Series[] = [
 const TYPES: Series[] = [
   { key: "Needs", color: "var(--chart-1)" },
   { key: "Wants", color: "var(--chart-2)" },
-  { key: "Savings", color: "var(--chart-3)" },
 ];
 const SPANS = [6, 12, 24] as const;
 
@@ -125,12 +125,12 @@ export default function InsightsPage() {
     const shown = months.slice(0, span).reverse();
     return {
       flow: shown.map((m): Row => {
-        const { spent, saved } = splitExpenses(m.expenses);
-        return { month: m.name, Income: m.total_net_income, Spent: spent, Saved: saved };
+        const { spent, saved } = monthFigures(m);
+        return { month: m.name, Income: m.total_net_income, Spent: spent, Saved: Math.max(0, saved) };
       }),
       types: shown.map((m) => {
         const row: Row = { month: m.name };
-        for (const b of BUCKET_ORDER) {
+        for (const b of SPENDING_BUCKETS) {
           row[bucketLabel(b)] = m.expenses.filter((e) => e.bucket === b).reduce((s, e) => s + e.amount, 0);
         }
         return row;
@@ -162,8 +162,8 @@ export default function InsightsPage() {
               series={FLOW}
             />
             <MonthChart
-              title="Needs, wants and savings"
-              note="What each month's money was used for."
+              title="Needs and wants"
+              note="What you spent on. Savings are not part of it."
               rows={types}
               series={TYPES}
               stacked

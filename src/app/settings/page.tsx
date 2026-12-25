@@ -42,6 +42,7 @@ import {
 import { Pagination } from "../../components/Pagination";
 import { useDebounced, useInfiniteList } from "../../lib/useInfiniteList";
 import { askConfirm } from "../../lib/confirm";
+import { AccountChooser } from "../../components/AccountChooser";
 import { currencyOptions, formatMoney, normaliseCurrency, toNPR, totalInNPR } from "../../lib/currency";
 import {
   formatDateRange,
@@ -1097,6 +1098,8 @@ export default function SettingsPage() {
                   )}
                 </div>
 
+                <AccountChooser accounts={activeMonth.accounts ?? []} />
+
                 {(activeMonth.accounts ?? []).length === 0 ? (
                   <p className="text-sm text-muted-foreground">
                     No bank or wallet accounts added for {activeMonth.name} yet.
@@ -1144,6 +1147,11 @@ export default function SettingsPage() {
                             ))}
                           </select>
                         </div>
+                        {!!acc.in_goals && (
+                          <p className="text-xs text-muted-foreground mt-1">
+                            <span className="amt">{formatMoney(acc.in_goals, acc.currency)}</span> more is kept here for goals.
+                          </p>
+                        )}
                         {normaliseCurrency(acc.currency) !== "NPR" && (
                           <p className="text-xs font-mono tabular-nums text-muted-foreground mt-1">
                             {formatMoney(accountEdits[acc.account] ?? acc.amount, acc.currency)}

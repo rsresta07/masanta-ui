@@ -1,6 +1,7 @@
 "use client";
 
 import { bucketLabel, bucketTargets, suggestBudget } from "../../lib/buckets";
+import { monthFigures, SAVINGS_BUCKET, spendingOnly, startedWith } from "../../lib/money";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -115,29 +116,34 @@ export default function WorkbookPage() {
 
   const activeDraft = draft && draft.monthId === activeMonth?.id ? draft : null;
   const expenses = useMemo(() => activeMonth?.expenses ?? [], [activeMonth]);
+  // Goal money is moved, not spent: it is kept out of every spending list here.
+  const spending = useMemo(() => spendingOnly(expenses), [expenses]);
+  const savings = useMemo(() => expenses.filter((e) => e.bucket === SAVINGS_BUCKET), [expenses]);
   const incomes = useMemo(() => activeMonth?.incomes ?? [], [activeMonth]);
 
   const incomeTotal = incomes.length
     ? incomes.reduce((s, i) => s + i.amount, 0)
     : (activeMonth?.total_net_income ?? 0);
-  const startingBalance = activeMonth?.starting_balance ?? 0;
+  // Shown and typed without the savings accounts; `save` adds them back.
+  const startingBalance = activeMonth ? startedWith(activeMonth) : 0;
+  const previousLeft = previousMonth ? monthFigures(previousMonth).left : 0;
 
   const visibleExpenses = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = q
-      ? expenses.filter(
+      ? spending.filter(
           (e) =>
             e.category.toLowerCase().includes(q) ||
             e.bucket.toLowerCase().includes(q),
         )
-      : expenses;
+      : spending;
     return [...list].sort(
       (a, b) =>
         BUCKETS.indexOf(a.bucket as (typeof BUCKETS)[number]) -
           BUCKETS.indexOf(b.bucket as (typeof BUCKETS)[number]) ||
         b.amount - a.amount,
     );
-  }, [expenses, search]);
+  }, [spending, search]);
 
   const bucketStats = useMemo(() => {
     if (!activeMonth) return [];
@@ -177,7 +183,7 @@ export default function WorkbookPage() {
     Math.abs(inAccounts - (activeMonth?.closing_balance ?? 0)) < 1;
   const carryMismatch =
     activeMonth && previousMonth && !accountsAgree
-      ? Math.abs(activeMonth.starting_balance - previousMonth.closing_balance) >=
+      ? Math.abs(startingBalance - previousLeft) >=
         0.5
       : false;
 
@@ -208,7 +214,7 @@ export default function WorkbookPage() {
     setSaving(true);
     try {
       await updateBudgetMonth(activeMonth.id, {
-        starting_balance: patch.startingBalance ?? activeMonth.starting_balance,
+        starting_balance: (patch.startingBalance ?? startingBalance) + (activeMonth.set_aside_start ?? 0),
         total_net_income: nextIncome,
         budget: patch.budget ?? activeMonth.budget,
         goal_fundamentals_pct: activeMonth.goal_fundamentals_pct,
@@ -239,8 +245,9 @@ export default function WorkbookPage() {
     raw: string,
   ) => {
     const amt = parseAmount(raw);
-    if (!(amt >= 0)) return flash("error", "Amounts must be a number, 0 or more.");
     if (amt === target.amount) return;
+    // A savings line is below 0 when more came out of a goal than went in.
+    if (Number.isNaN(amt) || (amt < 0 && target.bucket !== SAVINGS_BUCKET)) return flash("error", "Amounts must be a number, 0 or more.");
     await save({
       expenses: expenses.map((x) =>
         x.category === target.category && x.bucket === target.bucket
@@ -320,7 +327,7 @@ export default function WorkbookPage() {
     const start =
       activeDraft.startingBalance !== undefined
         ? parseAmount(activeDraft.startingBalance)
-        : activeMonth.starting_balance;
+        : startingBalance;
     const budget =
       activeDraft.budget !== undefined
         ? parseAmount(activeDraft.budget)
@@ -351,10 +358,10 @@ export default function WorkbookPage() {
     if (!activeMonth) return;
     setSaving(true);
     try {
-      const res = await syncCarryOver(activeMonth.id);
+      await syncCarryOver(activeMonth.id);
       await refresh();
       setDraft(null);
-      flash("ok", `Starting balance set to ${formatNPR(res.starting_balance)}.`);
+      flash("ok", `Starting balance set to ${formatNPR(previousLeft)}.`);
     } catch (e) {
       flash("error", errorMessage(e));
     } finally {
@@ -413,6 +420,46 @@ export default function WorkbookPage() {
     </>
   );
 
+  /** One category total that can be retyped or removed. */
+  const totalRow = (exp: CategoryExpense) => (
+    <div
+      key={`${activeMonth?.id}-${exp.bucket}-${exp.category}-${exp.amount}`}
+      className="flex items-center justify-between min-h-14 py-2 gap-3"
+    >
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-foreground truncate">
+          {exp.category}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {bucketLabel(exp.bucket)}
+        </p>
+      </div>
+      <div className="flex items-center gap-2 shrink-0">
+        <input
+          type="text"
+          inputMode="decimal"
+          aria-label={`${exp.category} amount`}
+          defaultValue={String(exp.amount)}
+          onBlur={(e) =>
+            handleEditExpenseAmount(exp, e.target.value)
+          }
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+          }}
+          className={`w-28 text-right ${amountClass}`}
+        />
+        <button
+          type="button"
+          onClick={() => handleRemoveExpense(exp)}
+          aria-label={`Remove ${exp.category}`}
+          className="flex items-center justify-center min-h-9 min-w-9 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+        >
+          <Trash2 className="size-4" />
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <AppShell
       title="Budget"
@@ -465,11 +512,11 @@ export default function WorkbookPage() {
                 <p className="text-muted-foreground">
                   {previousMonth.name} ended with{" "}
                   <span className="font-mono tabular-nums font-medium text-foreground">
-                    {formatNPR(previousMonth.closing_balance)}
+                    {formatNPR(previousLeft)}
                   </span>
                   , but this month starts with{" "}
                   <span className="font-mono tabular-nums font-medium text-foreground">
-                    {formatNPR(activeMonth.starting_balance)}
+                    {formatNPR(startingBalance)}
                   </span>
                   .
                 </p>
@@ -479,7 +526,7 @@ export default function WorkbookPage() {
                   disabled={saving}
                   className="h-9 px-3 rounded-full bg-secondary text-secondary-foreground text-xs font-medium hover:opacity-90 transition cursor-pointer disabled:opacity-50"
                 >
-                  Use <span className="amt">{formatNPR(previousMonth.closing_balance)}</span>
+                  Use <span className="amt">{formatNPR(previousLeft)}</span>
                 </button>
               </div>
             )}
@@ -508,7 +555,7 @@ export default function WorkbookPage() {
                       inputMode="decimal"
                       value={
                         activeDraft?.startingBalance ??
-                        String(activeMonth.starting_balance)
+                        String(startingBalance)
                       }
                       onChange={(e) =>
                         setDraft({
@@ -569,6 +616,7 @@ export default function WorkbookPage() {
                       const suggested = suggestBudget({
                         ...activeMonth,
                         starting_balance: startNow,
+                        set_aside_start: 0,
                         total_net_income: incomeNow,
                       });
                       if (suggested <= 0 || suggested === activeMonth.budget) return null;
@@ -604,16 +652,16 @@ export default function WorkbookPage() {
           <Card className="space-y-4">
             <div>
               <h2 className="text-base font-bold text-foreground">
-                Needs, wants and savings
+                Needs and wants
               </h2>
               <p className="text-xs text-muted-foreground mt-0.5">
                 {activeMonth.budget > 0
-                  ? "Savings is a share of your income plus what you started with. Needs and wants split your budget. Change this in Settings."
+                  ? "They split your budget. Change how in Settings. Savings are under Goals."
                   : "Set a monthly budget under “Change budget or starting money” to see how much each should get."}
               </p>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {bucketTargets(activeMonth).map((bt) => {
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {bucketTargets(activeMonth).filter((bt) => bt.bucket !== SAVINGS_BUCKET).map((bt) => {
                 const bucket = bt.bucket;
                 const targetAmt = bt.target;
                 const spentAmt = expenses
@@ -665,8 +713,8 @@ export default function WorkbookPage() {
               )}
             </div>
 
-            {!editing && expenses.length > 0 && <SpendingBreakdown expenses={expenses} />}
-            {expenses.length === 0 && (
+            {!editing && spending.length > 0 && <SpendingBreakdown expenses={expenses} />}
+            {spending.length === 0 && (
               <p className="text-sm text-muted-foreground">Nothing spent yet.</p>
             )}
 
@@ -685,7 +733,7 @@ export default function WorkbookPage() {
               Type a new total for a category. Single entries under Transactions stay as they are, so to fix one purchase,
               edit it there.
             </p>
-              {expenses.length > 5 && (
+              {spending.length > 5 && (
                 <SearchInput
                   value={search}
                   onChange={setSearch}
@@ -703,44 +751,14 @@ export default function WorkbookPage() {
               </p>
             ) : (
               <div className="divide-y divide-border">
-                {visibleExpenses.map((exp) => (
-                  <div
-                    key={`${activeMonth.id}-${exp.bucket}-${exp.category}-${exp.amount}`}
-                    className="flex items-center justify-between min-h-14 py-2 gap-3"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-foreground truncate">
-                        {exp.category}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {bucketLabel(exp.bucket)}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        aria-label={`${exp.category} amount`}
-                        defaultValue={String(exp.amount)}
-                        onBlur={(e) =>
-                          handleEditExpenseAmount(exp, e.target.value)
-                        }
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") e.currentTarget.blur();
-                        }}
-                        className={`w-28 text-right ${amountClass}`}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveExpense(exp)}
-                        aria-label={`Remove ${exp.category}`}
-                        className="flex items-center justify-center min-h-9 min-w-9 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                {visibleExpenses.map(totalRow)}
+              </div>
+            )}
+            {savings.length > 0 && !search.trim() && (
+              <div>
+                <h3 className="text-sm font-bold">Moved to savings</h3>
+                <p className="text-xs text-muted-foreground mt-0.5">Not spending. A line named like a goal also changes that goal. Below 0 means more was taken out than put in.</p>
+                <div className="divide-y divide-border">{savings.map(totalRow)}</div>
               </div>
             )}
               </>

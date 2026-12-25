@@ -8,8 +8,9 @@ import { Card } from "../../components/Card";
 import { Pagination } from "../../components/Pagination";
 import { SearchInput } from "../../components/SearchInput";
 import { TransactionList } from "../../components/TransactionList";
-import { errorMessage, getBudgetWorkspace, getTransactions, pickCurrentMonth, type EntryKind } from "../../api";
+import { errorMessage, getBudgetWorkspace, getTransactions, pickCurrentMonth, type TransactionFilters } from "../../api";
 import { formatNPR } from "../../lib/format";
+import { monthFigures } from "../../lib/money";
 import { openQuickAdd } from "../../lib/quickAddEvent";
 import { useDebounced, useInfiniteList } from "../../lib/useInfiniteList";
 
@@ -44,7 +45,7 @@ export default function TransactionsPage() {
         search: term,
         category: category || undefined,
         account: account || undefined,
-        kind: (kind || undefined) as EntryKind | undefined,
+        kind: (kind || undefined) as TransactionFilters["kind"],
         from,
         to,
       }),
@@ -56,6 +57,8 @@ export default function TransactionsPage() {
   const spent = summary?.spent ?? 0;
   const income = summary?.income ?? 0;
   const filtered = !!(term || category || account || kind);
+  // The whole month also counts what goals paid for and money moved to savings accounts.
+  const saved = month && !filtered ? monthFigures(month).saved : (summary?.saved ?? 0);
 
   return (
     <AppShell title="Transactions">
@@ -106,6 +109,12 @@ export default function TransactionsPage() {
             </Card>
           ))}
         </dl>
+        {saved !== 0 && (
+          <p className="text-center text-xs text-muted-foreground">
+            <span className="font-mono font-medium text-foreground">{formatNPR(Math.abs(saved))}</span>{" "}
+            {saved > 0 ? "moved to savings, not counted as out." : "taken from savings, not counted as in."}
+          </p>
+        )}
 
         <div className="space-y-2">
           <SearchInput value={search} onChange={setSearch} placeholder="Search name, note or category" />
@@ -114,6 +123,8 @@ export default function TransactionsPage() {
               <option value="">Kind</option>
               <option value="expense">Spending</option>
               <option value="income">Income</option>
+              <option value="saving">Savings</option>
+              <option value="loan">Lent and borrowed</option>
               <option value="transfer">Transfers</option>
             </select>
             <select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)} className={select}>

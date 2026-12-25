@@ -63,3 +63,13 @@ export function totalInNPR(
   }
   return { total, missing: [...missing] };
 }
+
+/** All the money in an account: what is free plus what it holds for goals. */
+export const heldIn = (a: { amount: number; in_goals?: number }) => Math.round((a.amount + (a.in_goals ?? 0)) * 100) / 100;
+
+/** "money to spend, NPR 5,000 of it for goals" */
+export function accountRole(a: { amount: number; currency?: string; savings?: boolean; in_goals?: number }): string {
+  const role = a.savings ? "savings" : "money to spend";
+  if (!a.in_goals) return role;
+  return `${role}, ${a.amount > 0 ? formatMoney(a.in_goals, a.currency) : "all"} of it for goals`;
+}
