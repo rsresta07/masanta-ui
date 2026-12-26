@@ -136,7 +136,7 @@ Scrollbars are thin and in the primary green (`globals.css`). Below `lg` they ar
 - Labels: `text-xs text-muted-foreground mb-1` above the input.
 - Error state: `border-destructive` + `text-destructive text-xs mt-1`.
 - Group related fields under a heading, separated by spacing.
-- Dates: `DateField`, a Nepali calendar that opens in the form under its field, on a row of its own.
+- Dates: `DateField`, a calendar of the budget's months that opens in the form under its field, on a row of its own.
 
 ### Category icons
 - `CategoryIcon`: the category's emoji on a soft circle in its own color. These colors are user data and are the only ones allowed outside the tokens.
@@ -163,7 +163,7 @@ Scrollbars are thin and in the primary green (`globals.css`). Below `lg` they ar
 | Monetary amounts | `font-mono tabular-nums` prefixed with `NPR` |
 | Bucket percentages | Inline progress bar `h-1.5 rounded-full bg-muted` / `bg-primary` fill |
 | Savings progress | Named bar: `name · collected / target (pct%)` |
-| Month date range | `D MMM YYYY → D MMM YYYY` (real Nepali month, e.g. `17 Nov 2026 → 15 Dec 2026`) plus `N-day month · M days left` |
+| Month date range | `D MMM YYYY → D MMM YYYY` (real calendar month, Nepali or English, e.g. `17 Nov 2026 → 15 Dec 2026`) plus `N-day month · M days left` |
 | Trend indicator | `TrendingUp` (rose) / `TrendingDown` (primary) / `Minus` (muted) from `lucide-react` |
 | Prediction | Big amount, then a bar with the low to high range, the likely mark, what is spent and the budget line |
 | Account balances | The total first in the primary color, then a tile for every account, empty ones too. On phones the tiles are one row to swipe, without a scrollbar |
@@ -182,7 +182,7 @@ Scrollbars are thin and in the primary green (`globals.css`). Below `lg` they ar
 6. **Show the actual product:** Real monthly budgets, category expenses, bank balances, and predictions. No abstract illustrations.
 7. **Enlarge the main feature:** The primary budget/prediction workspace claims the main focus on the dashboard.
 8. **Group with spacing:** `gap-1`/`gap-2` within a group, `gap-4` between cards. Spacing before dividers.
-9. **Make headlines specific:** "Nepali Monthly Budget Workbook", not "Welcome Back".
+9. **Make headlines specific:** "What this month will cost", not "Welcome Back".
 10. **Emphasize the CTA:** At most one `bg-primary` button per viewport or modal. Others are `outline`, `secondary`, or `ghost`.
 11. **Add an accent colour:** Semantic `primary` / `accent` tokens strictly for live signals, active states, and primary navigation.
 12. **Keep icons consistent:** `lucide-react`, `size-4` inline, `size-5` primary nav.

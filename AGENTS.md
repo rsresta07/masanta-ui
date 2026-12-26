@@ -37,7 +37,8 @@ Authoritative rules for the Next.js 16 App Router frontend. Read `DESIGN.md` for
 
 - **F-26** An account holds `amount` plus `in_goals`. Show balances with `heldIn` and say what is for goals (`accountRole`); only `amount` is free to use, so pickers and totals of money to spend use that.
 - **F-27** This month's sum on Home and Budget shows only what happened. Income that was not entered is never listed or added to what is left.
-- **F-28** Dates are picked with `components/DateField.tsx` (Nepali calendar, the English day small), never `<input type="date">`. Its table in `lib/bs.ts` must match `bs/` in the API and `src/core/bs.ts` in the phone app; change all three together.
+- **F-28** Dates are picked with `components/DateField.tsx` (the budget's calendar, the day in the other one small), never `<input type="date">`. Its table in `lib/bs.ts` must match `bs/` in the API and `src/core/bs.ts` in the phone app; change all three together.
+- **F-32** A budget runs by Nepali or English months: `calendar` in the workspace, read with `useCalendar()`. Never assume which, and never write "Nepali month" in a text everyone sees. A month number or due day means nothing without its calendar: functions in `lib/bs.ts` ask for it, and every request that carries one sends `calendar`, or the API reads it as Nepali. Get the calendar of a month's name with `parseLabel`.
 - **F-11** Offline: anything added in the entry sheet queues when the request never reached the server (`isNetworkError`), kept in `lib/offlineQueue.ts` and sent by `OfflineSync`. A one-line entry is planned again against fresh months (`lib/quickEntry.ts` is the single place that turns a line into entries); a form entry is sent as it was. Edits and other forms are not queued. The service worker (`public/sw.js`) must never cache API traffic (`next dev` registers it as `/sw.js?dev=1`, which caches nothing).
 - **F-12** Shared budgets: the active budget is `localStorage["workspace-id"]`, sent as `X-Workspace` by the axios interceptor in `src/api.ts`; switching reloads the page. Never send it from components directly.
 - **F-13** Mobile app experience (binding for every screen): below `lg` the web app must feel like an installed app. The full rules are in `DESIGN.md`, "Mobile is a native app". A screen is not done until it was looked at 390px wide, in light and dark.
@@ -62,7 +63,7 @@ The system mirrors the `Budget Tracking.xlsx` workbook structure:
 
 | Concept | Description |
 |---|---|
-| **Nepali Month** | A real Bikram Sambat month (29–32 days, e.g. `Mangsir 2083` = 17 Nov → 15 Dec 2026). Created automatically by the API; the user never types names or dates. Starting balance and account balances carry over from the previous month and can be corrected in the UI |
+| **Month** | A real calendar month: Bikram Sambat (29–32 days, e.g. `Mangsir 2083` = 17 Nov → 15 Dec 2026) or English (`December 2026`), one choice per budget. Created automatically by the API; the user never types names or dates. Starting balance and account balances carry over from the previous month and can be corrected in the UI |
 | **Bucket** | One of `Fundamentals`, `Fun Bucket`, `Future You` with percentages that sum to 100 (default 40/40/20). **Future You** is that percentage of all the money (starting balance + income). **Fundamentals** and **Fun** split the month's spending `budget` in the ratio of their percentages (30/30 = half each). Future You expenses are savings, not spending. Always compute targets with `bucketTargets` in `src/lib/buckets.ts`; never `budget * pct` |
 | **Category Expense** | A named expense belonging to a bucket within a month |
 | **Bank / Wallet Balance** | Per-account balances (`Cash`, `eSewa`, `LSL`, `PCBL`, `Khalti`, `GFIL`), each held in a `currency` (default NPR). Income, expenses and budgets are always NPR; foreign balances are converted with `rates` for totals |
@@ -94,9 +95,9 @@ The system mirrors the `Budget Tracking.xlsx` workbook structure:
 | `/budget/savings` | GET/POST | Savings goals (paged GET with `summary` = `{total_saved,total_target,toward_target}`; `toward_target` counts savings only up to each target and is what progress uses). Items carry `places` (accounts holding the money) and `sources` (accounts or income it came from; empty account = not written down). A goal may have `target_amount` 0: show only what it holds. Saving a month moves a goal named like a Future You expense by the change in that expense |
 | `/transactions/preview` | POST | CSV headers, sample rows and a guessed column mapping |
 | `/transactions/bulk` | POST | Bulk CSV import; optional `date_col`, `desc_col`, `amount_col`, `has_header` form fields; skips duplicates and returns `imported_count`, `duplicate_count`, `invalid_count` |
-| `/budget/months` | GET | Full workspace: months, plan, `prediction` (next month), `outlook` (this month), `looks` (category icon and color), `rates` |
-| `/budget/months` | POST | Add a Nepali month (`bs_year` + `bs_month` 1–12, both optional; default = month after the latest). Name/dates come from the BS calendar |
-| `/budget/planned` | POST | Plan a one-time cost: `name`, `category`, `bucket` (not Future You), `amount`, `bs_year`, `bs_month` (this month to 12 ahead). Open plans come as `planned[]` in the workspace |
+| `/budget/months` | GET | Full workspace: `calendar` (`nepali` or `english`), months, plan, `prediction` (next month), `outlook` (this month), `looks` (category icon and color), `rates` |
+| `/budget/months` | POST | Add a month (`calendar`, `bs_year` + `bs_month` 1–12, all optional; default = month after the latest). Name and dates come from the API. 409 when `calendar` is not the budget's; missing means Nepali |
+| `/budget/planned` | POST | Plan a one-time cost: `name`, `category`, `bucket` (not Future You), `amount`, `calendar`, `bs_year`, `bs_month` (this month to 12 ahead). Open plans come as `planned[]` in the workspace |
 | `/budget/planned/:id` | DELETE | Drop a plan |
 | `/budget/planned/:id/paid` | POST | `{amount,date,account}`: records the entry and closes the plan |
 | `/notifications/push/config` | GET | `{enabled, config}`: Firebase values for the browser. `enabled: false` hides all notification UI; the routes below then answer 503 |
@@ -107,14 +108,15 @@ The system mirrors the `Budget Tracking.xlsx` workbook structure:
 | `/notifications/unread-count` | GET | `{count}` |
 | `/notifications/read-all`, `/notifications/:id/read` | POST | Mark read |
 | `/notifications/preferences` | GET/PUT | `[{category, push_enabled}]`; PUT changes one |
-| `/budget/calendar` | GET | Selectable Nepali months (18 back → next month) with `exists` flag |
+| `/budget/calendar` | GET | Selectable months (18 back → next month) with `exists` flag |
+| `/budget/calendar` | PUT | `{calendar}`: changes the months of the whole budget and converts them. Owner only (403), 10 an hour |
 | `/budget/months/:id/carry-over` | POST | Reset a month's starting balance to the previous month's closing balance |
 | `/budget/months/:id` | PUT | Update income, budget, expenses, accounts |
-| `/budget/recurring` | GET/POST | Recurring rent/salary/subscriptions with `frequency` (weekly/monthly/quarterly/yearly), `due_day`, `due_month`; responses add `monthly_cost` and `next_due`; POST also applies the rule once to the current month |
+| `/budget/recurring` | GET/POST | Recurring rent/salary/subscriptions with `frequency` (weekly/monthly/quarterly/yearly), `due_day`, `due_month` and the `calendar` they are in; responses add `monthly_cost` and `next_due`; POST also applies the rule once to the current month |
 | `/budget/allowances` | GET/PUT/DELETE | Per-category monthly limit with optional rollover; GET returns current-month `carry_in`, `spent`, `available`, `remaining` |
 | `/budget/insights` | GET | Spending anomalies (categories 30% above their usual) and month pace for the current month |
 | `/budget/rates` | GET | NPR per unit of each currency (Nepal Rastra Bank, fallback open.er-api.com), cached 12 h; `?refresh=1` forces a fetch. The workspace response also carries `rates` |
-| `/budget/debts` | GET/POST | Debts (POST upserts by name and records the balance for the current Nepali month) |
+| `/budget/debts` | GET/POST | Debts (POST upserts by name and records the balance for the current month) |
 | `/budget/debts/:id` | DELETE | Remove a debt |
 | `/budget/networth` | GET | Account balances plus savings-goal money (`savings`, rebuilt per month from `savings_ledger`) plus open loans (`loans`, may be negative) minus debts for up to 12 months, oldest first |
 | `/household` | GET | Who you are, the budget owner, members, and budgets shared with you |
@@ -126,7 +128,7 @@ The system mirrors the `Budget Tracking.xlsx` workbook structure:
 | `/budget/tags` | GET/POST | Tag totals / add a tagged spend entry |
 | `/budget/tags/:tag` | GET | Entries for one tag |
 | `/budget/tags/entries/:id` | DELETE | Remove a tag entry |
-| `/import/backup` | POST | Restore a JSON backup (`?mode=merge` default, or `replace`) |
+| `/import/backup` | POST | Restore a JSON backup (`?mode=merge` default, or `replace`). `replace` also takes over the calendar of the file; `merge` answers 400 when it differs |
 | `/export` | GET | `?format=json` full backup or `?format=csv` ledger, sent as a download |
 | `/budget/recurring/:id` | DELETE | Remove a recurring rule |
 | `/budget/import-xlsx` | POST | Import `Budget Tracking.xlsx` into DB |

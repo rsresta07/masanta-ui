@@ -16,7 +16,8 @@ import {
 } from "../../api";
 import { bucketLabel } from "../../lib/buckets";
 import { askConfirm } from "../../lib/confirm";
-import { BS_MONTH_NAMES, formatNPR, parseAmount, todayISO } from "../../lib/format";
+import { bsIndex, bsYear, parseLabel } from "../../lib/bs";
+import { formatNPR, parseAmount, todayISO } from "../../lib/format";
 import { categoryOptions } from "../../lib/look";
 import { addMonthsToLabel } from "../../lib/whatif";
 import { Card } from "../Card";
@@ -188,15 +189,17 @@ function PlanForm({ current, months, looks, onDone, refresh }: {
         const value = parseAmount(amount);
         if (!(value > 0)) return setError("Enter an amount greater than 0.");
         if (!category.trim()) return setError("Choose a category.");
-        const [monthName, year] = when.split(" ");
+        const month = parseLabel(when);
+        if (!month) return setError("Choose a month.");
         void save(() =>
           createPlannedCost({
             name: name.trim(),
             category: known?.name ?? category.trim(),
             bucket,
             amount: value,
-            bs_year: Number(year),
-            bs_month: BS_MONTH_NAMES.findIndex((m) => m === monthName) + 1,
+            calendar: month.calendar,
+            bs_year: bsYear(month.month),
+            bs_month: bsIndex(month.month) + 1,
           }),
         );
       }}

@@ -15,7 +15,7 @@ import { summariseYears, yearToCSV, type YearBasis } from "../../lib/year";
 
 const BASES = [
   { key: "fiscal", label: "Fiscal year (Shrawan–Ashadh)" },
-  { key: "bs", label: "BS year (Baisakh–Chaitra)" },
+  { key: "calendar", label: "Calendar year (Baisakh–Chaitra)" },
 ] as const;
 
 export function YearView() {
@@ -24,7 +24,10 @@ export function YearView() {
     queryFn: getBudgetWorkspace,
     retry: false,
   });
-  const [basis, setBasis] = useState<YearBasis>("fiscal");
+  // The fiscal year starts with Shrawan, so English months can't be put in one.
+  const english = data?.calendar === "english";
+  const [picked, setPicked] = useState<YearBasis>("fiscal");
+  const basis = english ? "calendar" : picked;
   const [pick, setPick] = useState<number | null>(null);
 
   const years = useMemo(() => summariseYears(data?.months ?? [], basis), [data, basis]);
@@ -38,7 +41,7 @@ export function YearView() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `budget-${basis === "fiscal" ? "fiscal" : "bs"}-year-${year.label.replace("/", "-")}.csv`;
+    a.download = `budget-${basis}-year-${year.label.replace("/", "-")}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -55,15 +58,17 @@ export function YearView() {
 
   return (
     <div className="space-y-4">
-      <Tabs
-        label="Which year"
-        tabs={BASES}
-        value={basis}
-        onChange={(b) => {
-          setBasis(b);
-          setPick(null);
-        }}
-      />
+      {!english && (
+        <Tabs
+          label="Which year"
+          tabs={BASES}
+          value={basis}
+          onChange={(b) => {
+            setPicked(b);
+            setPick(null);
+          }}
+        />
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <select
           value={year.key}

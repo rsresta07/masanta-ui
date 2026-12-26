@@ -7,7 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/",
     name: "Masanta",
     short_name: "Masanta",
-    description: "Nepali monthly budget tracking and next-month prediction",
+    description: "Budget tracking by Nepali or English month, and next-month prediction",
     lang: "en",
     categories: ["finance", "productivity"],
     start_url: "/",

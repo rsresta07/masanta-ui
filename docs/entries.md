@@ -75,7 +75,7 @@ API side: [Entries and categories](https://github.com/rsresta07/masanta-api/blob
 ## 7. Source Files Reference
 
 * [src/components/EntrySheet.tsx](../src/components/EntrySheet.tsx)
-* [src/components/DateField.tsx](../src/components/DateField.tsx): Nepali calendar
+* [src/components/DateField.tsx](../src/components/DateField.tsx): calendar of the budget's months, Nepali or English
 * [src/components/TransactionList.tsx](../src/components/TransactionList.tsx)
 * [src/lib/quickadd.ts](../src/lib/quickadd.ts), [src/lib/quickEntry.ts](../src/lib/quickEntry.ts), [src/lib/quickAddEvent.ts](../src/lib/quickAddEvent.ts)
 * [src/app/transactions/page.tsx](../src/app/transactions/page.tsx), [src/app/loans/page.tsx](../src/app/loans/page.tsx), [src/app/categories/page.tsx](../src/app/categories/page.tsx)

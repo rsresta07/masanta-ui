@@ -5,6 +5,7 @@ import { Card } from "../../components/Card";
 import { AppearanceAccount } from "../../components/settings/AppearanceAccount";
 import { InstallCard } from "../../components/pwa/InstallCard";
 import { NotificationSettings } from "../../components/settings/NotificationSettings";
+import { CalendarCard } from "../../components/settings/CalendarCard";
 import { AutoBackup } from "../../components/settings/AutoBackup";
 import { Household } from "../../components/settings/Household";
 import { useState, useMemo } from "react";
@@ -42,6 +43,7 @@ import {
 import { Pagination } from "../../components/Pagination";
 import { useDebounced, useInfiniteList } from "../../lib/useInfiniteList";
 import { askConfirm } from "../../lib/confirm";
+import { monthNames } from "../../lib/bs";
 import { AccountChooser } from "../../components/AccountChooser";
 import { currencyOptions, formatMoney, normaliseCurrency, toNPR, totalInNPR } from "../../lib/currency";
 import {
@@ -52,7 +54,6 @@ import {
 } from "../../lib/format";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const BS_MONTHS = ["Baisakh", "Jestha", "Ashadh", "Shrawan", "Bhadra", "Ashwin", "Kartik", "Mangsir", "Poush", "Magh", "Falgun", "Chaitra"];
 const FREQ_LABEL: Record<RecurringFrequency, string> = {
   weekly: "Weekly",
   monthly: "Monthly",
@@ -77,6 +78,7 @@ export default function SettingsPage() {
   });
 
   const months = useMemo(() => data?.months ?? [], [data]);
+  const calendar = data?.calendar ?? "nepali";
   const rates = useMemo(() => data?.rates ?? { NPR: 1 }, [data]);
   const currencies = useMemo(() => currencyOptions(rates), [rates]);
   const { data: rateInfo, refetch: refetchRates, isFetching: ratesFetching } = useQuery({
@@ -144,6 +146,7 @@ export default function SettingsPage() {
         bucket: recKind === "expense" ? recBucket : undefined,
         amount,
         frequency: recFreq,
+        calendar,
         due_day: recFreq === "weekly" ? recDay % 7 : Math.max(1, recDay),
         due_month: recFreq === "quarterly" || recFreq === "yearly" ? recMonth : 0,
       });
@@ -473,7 +476,7 @@ export default function SettingsPage() {
         </div>
       ) : !activeMonth ? (
         <p className="text-sm text-muted-foreground py-8">
-          No months yet. Reload the page and your current Nepali month will be
+          No months yet. Reload the page and your current month will be
           created automatically.
         </p>
       ) : (
@@ -494,7 +497,7 @@ export default function SettingsPage() {
                   <span>Rent, salary &amp; subscriptions</span>
                 </h2>
                 <p className="text-xs text-muted-foreground">
-                  Added automatically to each Nepali month they fall due in, and
+                  Added automatically to each month they fall due in, and
                   once to the current month when you save them here.
                 </p>
                 <form
@@ -571,7 +574,7 @@ export default function SettingsPage() {
                           onChange={(e) => setRecMonth(Number(e.target.value))}
                           className="h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm"
                         >
-                          {BS_MONTHS.map((m, i) => (
+                          {monthNames(calendar).map((m, i) => (
                             <option key={m} value={i + 1}>
                               {recFreq === "quarterly" ? `From ${m}` : m}
                             </option>
@@ -581,9 +584,9 @@ export default function SettingsPage() {
                       <input
                         type="number"
                         min={1}
-                        max={32}
+                        max={calendar === "english" ? 31 : 32}
                         aria-label="Day of month"
-                        title="Day of the Nepali month"
+                        title={calendar === "english" ? "Day of the month" : "Day of the Nepali month"}
                         value={recDay}
                         onChange={(e) => setRecDay(Number(e.target.value))}
                         className="h-11 lg:h-9 px-3 rounded-md bg-background border border-input text-base lg:text-sm font-mono tabular-nums w-20"
@@ -857,7 +860,8 @@ export default function SettingsPage() {
                 <h3 className="text-base font-bold text-foreground">Restore a backup</h3>
                 <p className="text-sm text-muted-foreground">
                   Load a JSON backup downloaded above. Adding only fills in what is missing and never
-                  overwrites an existing month. Replacing clears this account first.
+                  overwrites an existing month; it needs a backup with the same kind of months. Replacing clears
+                  this account first, and the budget then runs by the months of the backup, Nepali or English.
                 </p>
                 <div className="flex flex-wrap items-center gap-3">
                   <select
@@ -882,7 +886,8 @@ export default function SettingsPage() {
               <Household />
             </Card>
           ) : activeTab === "general" ? (
-            <div className="space-y-10">
+            <div className="space-y-4">
+          <CalendarCard calendar={calendar} />
           {/* Bucket Allocation Percentages (40 / 40 / 20) */}
           <Card className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-4">

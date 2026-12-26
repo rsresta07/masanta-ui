@@ -1,24 +1,22 @@
 import type { BudgetMonth } from "../api";
-import { BS_MONTH_NAMES } from "./format";
+import { bsIndex, bsYear, parseLabel } from "./bs";
 import { monthFigures } from "./money";
 
-export type YearBasis = "bs" | "fiscal";
+export type YearBasis = "calendar" | "fiscal";
 
-/** Nepal's fiscal year runs Shrawan to Ashadh; the calendar year runs Baisakh to Chaitra. */
+/** Nepal's fiscal year runs Shrawan to Ashadh; the calendar year runs Baisakh to Chaitra. English months do not fit it. */
 const FISCAL_START_INDEX = 3;
 
 export function parseMonthName(name: string): { year: number; index: number } | null {
-  const [label, yearText] = name.split(" ");
-  const index = BS_MONTH_NAMES.findIndex((m) => m.toLowerCase() === (label ?? "").toLowerCase());
-  const year = Number(yearText);
-  return index < 0 || !Number.isFinite(year) ? null : { year, index };
+  const m = parseLabel(name);
+  return m && { year: bsYear(m.month), index: bsIndex(m.month) };
 }
 
-/** The year a month belongs to: `key` is the BS year in which that year starts. */
+/** The year a month belongs to: `key` is the year in which that year starts. */
 export function yearOf(name: string, basis: YearBasis): { key: number; label: string } | null {
   const m = parseMonthName(name);
   if (!m) return null;
-  if (basis === "bs") return { key: m.year, label: String(m.year) };
+  if (basis === "calendar") return { key: m.year, label: String(m.year) };
   const start = m.index >= FISCAL_START_INDEX ? m.year : m.year - 1;
   return { key: start, label: `${start}/${String((start + 1) % 100).padStart(2, "0")}` };
 }

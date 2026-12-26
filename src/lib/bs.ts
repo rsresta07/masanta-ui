@@ -1,11 +1,17 @@
-import { BS_MONTH_NAMES } from "./format";
-
 /**
- * The Nepali (Bikram Sambat) calendar, for picking dates only. Same table as `bs/` in masanta-api
- * and `src/core/bs.ts` in masanta-app; the API decides which month an entry falls in.
+ * Nepali (Bikram Sambat) and English months, for picking dates and reading month names only. Same table as
+ * `bs/` in masanta-api and `src/core/bs.ts` in masanta-app; the API decides which month an entry falls in.
  *
  * A DAY is a whole number (days since 1 Jan 1970) and a MONTH is year * 12 + index, so the next is just +1.
+ * A month number means nothing without its calendar, so every function that takes one asks for both.
  */
+export type Calendar = "nepali" | "english";
+const NAMES: Record<Calendar, string[]> = {
+  nepali: ["Baisakh", "Jestha", "Ashadh", "Shrawan", "Bhadra", "Ashwin", "Kartik", "Mangsir", "Poush", "Magh", "Falgun", "Chaitra"],
+  english: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+};
+export const monthNames = (cal: Calendar) => NAMES[cal];
+
 const FIRST = 2078;
 const LAST = 2089;
 const LENGTHS: Record<number, number[]> = {
@@ -50,20 +56,36 @@ function yearStart(year: number): number {
 export const bsMonth = (year: number, index: number) => year * 12 + index;
 export const bsYear = (m: number) => Math.floor(m / 12);
 export const bsIndex = (m: number) => ((m % 12) + 12) % 12;
-export const monthDays = (m: number) => lengths(bsYear(m))[bsIndex(m)];
-export const monthLabel = (m: number) => `${BS_MONTH_NAMES[bsIndex(m)]} ${bsYear(m)}`;
+export const monthLabel = (m: number, cal: Calendar) => `${NAMES[cal][bsIndex(m)]} ${bsYear(m)}`;
+
+/** "Mangsir 2083" or "December 2026" -> the month and its calendar: no name is in both. */
+export function parseLabel(label: string): { month: number; calendar: Calendar } | null {
+  const [name, year] = label.trim().toLowerCase().split(/\s+/);
+  if (!/^\d{4}$/.test(year ?? "")) return null;
+  for (const calendar of ["nepali", "english"] as const) {
+    const i = NAMES[calendar].findIndex((n) => n.toLowerCase() === name);
+    if (i >= 0) return { month: bsMonth(Number(year), i), calendar };
+  }
+  return null;
+}
 
 /** First and last day of a month, both inside it. */
-export function monthRange(m: number): [number, number] {
+export function monthRange(m: number, cal: Calendar): [number, number] {
+  if (cal === "english") {
+    const first = (n: number) => Date.UTC(bsYear(n), bsIndex(n), 1) / 86_400_000;
+    return [first(m), first(m + 1) - 1];
+  }
   let start = yearStart(bsYear(m));
   const l = lengths(bsYear(m));
   for (let i = 0; i < bsIndex(m); i++) start += l[i];
   return [start, start + l[bsIndex(m)] - 1];
 }
 
-/** The Nepali month a day falls in. */
-export function monthOfDay(day: number): number {
-  let year = new Date(day * 86_400_000).getUTCFullYear() + 55;
+/** The month a day falls in. */
+export function monthOfDay(day: number, cal: Calendar): number {
+  const date = new Date(day * 86_400_000);
+  if (cal === "english") return bsMonth(date.getUTCFullYear(), date.getUTCMonth());
+  let year = date.getUTCFullYear() + 55;
   while (yearStart(year + 1) <= day) year++;
   while (yearStart(year) > day) year--;
   let start = yearStart(year);
@@ -73,8 +95,8 @@ export function monthOfDay(day: number): number {
   return bsMonth(year, i);
 }
 
-/** The day of its Nepali month: 25 Dec 2026 is the 10th of Poush. */
-export const dayOfMonth = (day: number) => day - monthRange(monthOfDay(day))[0] + 1;
+/** The day of its month: 25 Dec 2026 is the 10th of Poush. */
+export const dayOfMonth = (day: number, cal: Calendar) => day - monthRange(monthOfDay(day, cal), cal)[0] + 1;
 
-/** "10 Poush 2083" */
-export const nepaliDate = (day: number) => `${dayOfMonth(day)} ${monthLabel(monthOfDay(day))}`;
+/** "10 Poush 2083" or "25 December 2026" */
+export const dateInWords = (day: number, cal: Calendar) => `${dayOfMonth(day, cal)} ${monthLabel(monthOfDay(day, cal), cal)}`;

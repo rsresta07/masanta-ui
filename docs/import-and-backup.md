@@ -25,7 +25,7 @@ API side: [Imports](https://github.com/rsresta07/masanta-api/blob/main/docs/impo
 
 **Bank statement or workbook** (`UploadModal`): a `.csv` shows its guessed columns to check first. An `.xlsx` is imported at once. Rows from a statement are only listed and change no totals; the page says so.
 
-**Restore:** *merge* adds what is missing, *replace* clears everything first and asks before it does.
+**Restore:** *merge* adds what is missing, *replace* clears everything first and asks before it does. After *replace* the budget runs by the months of the file, Nepali or English; *merge* needs a file with the same kind of months.
 
 An import always fills your own budget, also while a shared one is open.
 
@@ -47,6 +47,7 @@ An import always fills your own budget, also while a shared one is open.
 
 ## 4. Current Scope & Limitations
 
+- The Excel workbook has Nepali months, so a budget with English ones refuses it.
 - The website can't read files from your phone by itself. Automatic Cashew updates are in the [phone app](https://github.com/rsresta07/masanta-app/blob/main/docs/cashew-updates.md).
 - Imports, exports and server backups together are limited to 10 a minute.
 

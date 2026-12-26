@@ -15,11 +15,6 @@ const MONTH_SHORT = [
   "Dec",
 ];
 
-export const BS_MONTH_NAMES = [
-  "Baisakh", "Jestha", "Ashadh", "Shrawan", "Bhadra", "Ashwin",
-  "Kartik", "Mangsir", "Poush", "Magh", "Falgun", "Chaitra",
-];
-
 /** "5,000" or "5,000.50": never rounded to whole rupees, so figures on a screen always add up. */
 export function exact(amount: number): string {
   const v = Number.isFinite(amount) ? Math.round(amount * 100) / 100 || 0 : 0;
@@ -45,7 +40,7 @@ export function formatDateRange(start: string, end: string): string {
   return `${formatShortDate(start)} → ${formatShortDate(end)}`;
 }
 
-/** Days remaining in a Nepali month, worded for people. */
+/** Days remaining in a month, worded for people. */
 export function formatDaysLeft(daysLeft: number, days: number): string {
   if (daysLeft <= 0) return `${days}-day month · ended`;
   if (daysLeft === 1) return `${days}-day month · last day`;

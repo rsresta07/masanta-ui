@@ -24,7 +24,7 @@ API side: [Planner](https://github.com/rsresta07/masanta-api/blob/main/docs/plan
 ## 2. Workflows
 
 - **Debts** compares paying the smallest balance first with paying the highest interest first.
-- **Year** can be a Nepali year or a fiscal year, from Shrawan to Ashadh, and can be saved as CSV.
+- **Year** can be a Nepali year or a fiscal year, from Shrawan to Ashadh, and can be saved as CSV. With [English months](./budget-and-months.md#nepali-or-english-months) there is only January to December.
 - **Bills & income:** a new rule is added to the current month at once. Removing it leaves earlier months as they were.
 - **Tags** are notes for something like a wedding or Dashain, and change no totals.
 

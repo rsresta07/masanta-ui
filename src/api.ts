@@ -1,4 +1,5 @@
 import axios from "axios";
+import type { Calendar } from "./lib/bs";
 
 // Same-origin by default: next.config.ts forwards /api to the Go server, so the sign-in cookie is
 // first-party on any host. Set NEXT_PUBLIC_API_URL only to call an API directly.
@@ -243,7 +244,7 @@ export interface CategoryPrediction {
   confidence?: "high" | "medium" | "low";
   /** Forecaster that backtested best for this category. */
   method?: string;
-  /** Set when this Nepali month stood out the same way in both of the last two years; 0 otherwise. */
+  /** Set when this month of the year stood out the same way in both of the last two years; 0 otherwise. */
   seasonal_factor?: number;
   /** The amount comes from a recurring rule. */
   known_bill?: boolean;
@@ -412,7 +413,7 @@ export interface BudgetMonth {
   incomes: IncomeItem[];
   expenses: CategoryExpense[];
   accounts: AccountBalance[];
-  /** Length of this Nepali month (29-32 days). */
+  /** Length of this month (28-32 days). */
   days: number;
   /** Days remaining including today; 0 once the month is over. */
   days_left: number;
@@ -430,6 +431,8 @@ export interface BudgetMonth {
 export interface BudgetWorkspaceResponse {
   /** Every category with its icon and color, most used first. */
   looks?: CategoryLook[];
+  /** The months this budget runs by. Missing on an older API, which only knows Nepali ones. */
+  calendar?: Calendar;
   /** NPR per one unit of each currency (NPR itself is 1). */
   rates?: Record<string, number>;
   months: BudgetMonth[];
@@ -458,6 +461,8 @@ export const createPlannedCost = async (data: {
   category: string;
   bucket: string;
   amount: number;
+  /** What `bs_year` and `bs_month` are counted in. The API refuses the one this budget does not use. */
+  calendar: Calendar;
   bs_year: number;
   bs_month: number;
 }): Promise<void> => {
@@ -562,7 +567,7 @@ export const getMonthExpenses = async (
 
 export interface CalendarMonth {
   bs_year: number;
-  /** 1 = Baisakh ... 12 = Chaitra */
+  /** 1 to 12 in the budget's calendar: Baisakh to Chaitra, or January to December */
   bs_month: number;
   name: string;
   start_date: string;
@@ -577,8 +582,14 @@ export const getBudgetCalendar = async (): Promise<CalendarMonth[]> => {
   return response.data.months;
 };
 
-/** Adds a Nepali month. Without arguments, creates the month after the latest one. */
+/** Changes the months of the whole budget, for everyone in it. Owner only; the API works all months out again. */
+export const setBudgetCalendar = async (calendar: Calendar): Promise<void> => {
+  await axios.put(`${API_BASE}/budget/calendar`, { calendar });
+};
+
+/** Adds a month. Without arguments, creates the month after the latest one. */
 export const createBudgetMonth = async (data?: {
+  calendar?: Calendar;
   bs_year?: number;
   bs_month?: number;
   starting_balance?: number;
@@ -705,9 +716,9 @@ export interface RecurringItem {
   bucket: string;
   amount: number;
   frequency: RecurringFrequency;
-  /** Weekday 0 (Sun) - 6 for weekly, otherwise the BS day of month. */
+  /** Weekday 0 (Sun) - 6 for weekly, otherwise the day of the month, in the budget's calendar. */
   due_day: number;
-  /** BS month 1-12 for quarterly/yearly. */
+  /** Month 1-12 for quarterly/yearly. */
   due_month: number;
   /** Amount normalised to one month. */
   monthly_cost: number;
@@ -736,6 +747,8 @@ export const createRecurringItem = async (data: {
   bucket?: string;
   amount: number;
   frequency?: RecurringFrequency;
+  /** What `due_day` and `due_month` are counted in. */
+  calendar: Calendar;
   due_day?: number;
   due_month?: number;
 }): Promise<RecurringItem> => {

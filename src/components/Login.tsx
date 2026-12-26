@@ -80,7 +80,7 @@ export function Login({ onLoginSuccess }: { onLoginSuccess: () => void }) {
             Know what next month will cost.
           </h1>
           <p className="text-sm text-muted-foreground leading-relaxed">
-            Keep a simple budget by Nepali month and see what you will likely spend, and what is
+            Keep a simple budget by Nepali or English month and see what you will likely spend, and what is
             safe to spend today.
           </p>
         </div>

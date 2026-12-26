@@ -1,5 +1,6 @@
 "use client";
 
+import { parseLabel } from "../lib/bs";
 import { formatNPR } from "../lib/format";
 
 interface Item {
@@ -37,4 +38,4 @@ export function ChartTooltip({
 
 export const axisTick = { fontSize: 11, fill: "var(--muted-foreground)" };
 /** "Mangsir 2083" is too long for an axis; the year is in the tooltip. */
-export const shortMonth = (name: string) => name.split(" ")[0].slice(0, 4);
+export const shortMonth = (name: string) => name.slice(0, parseLabel(name)?.calendar === "english" ? 3 : 4);

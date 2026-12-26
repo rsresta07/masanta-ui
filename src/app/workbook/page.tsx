@@ -35,9 +35,11 @@ import {
   syncCarryOver,
   updateBudgetMonth,
   type BudgetMonth,
+  type CalendarMonth,
   type CategoryExpense,
   type IncomeItem,
 } from "../../api";
+import { parseLabel } from "../../lib/bs";
 import { allowanceAlerts, bucketAlerts, insightAlerts } from "../../lib/alerts";
 import {
   formatDateRange,
@@ -369,12 +371,13 @@ export default function WorkbookPage() {
     }
   };
 
-  const handleAddMonth = async (bsYear: number, bsMonth: number) => {
+  const handleAddMonth = async (m: CalendarMonth) => {
     setSaving(true);
     try {
       const created = await createBudgetMonth({
-        bs_year: bsYear,
-        bs_month: bsMonth,
+        calendar: parseLabel(m.name)?.calendar ?? "nepali",
+        bs_year: m.bs_year,
+        bs_month: m.bs_month,
       });
       await refresh();
       setSelectedId(created.id);
@@ -466,7 +469,7 @@ export default function WorkbookPage() {
       subtitle={
         activeMonth
           ? `${activeMonth.name} • ${formatDateRange(activeMonth.start_date, activeMonth.end_date)} • ${formatDaysLeft(activeMonth.days_left, activeMonth.days)}`
-          : "Months start automatically from the Nepali calendar"
+          : "Months start automatically"
       }
       actions={actions}
     >
@@ -490,7 +493,7 @@ export default function WorkbookPage() {
         </p>
       ) : !activeMonth ? (
         <p className="py-12 text-sm text-muted-foreground">
-          No months yet. Reload this page to start the current Nepali month.
+          No months yet. Reload this page to start the current month.
         </p>
       ) : (
         <div className="space-y-4 max-w-4xl mx-auto">
@@ -861,7 +864,7 @@ export default function WorkbookPage() {
         open={isAddMonthOpen}
         onClose={() => setIsAddMonthOpen(false)}
         title="Add a month"
-        subtitle="Each new Nepali month starts on its own. Use this to fill a gap or prepare next month; balances carry over."
+        subtitle="Each new month starts on its own. Use this to fill a gap or prepare next month; balances carry over."
       >
         {calendarLoading && !calendar ? (
           <div className="space-y-2">
@@ -879,7 +882,7 @@ export default function WorkbookPage() {
                 key={m.name}
                 type="button"
                 disabled={saving}
-                onClick={() => handleAddMonth(m.bs_year, m.bs_month)}
+                onClick={() => handleAddMonth(m)}
                 className="w-full flex items-center justify-between gap-3 min-h-14 py-2 text-left hover:bg-accent/50 active:bg-muted/50 transition-colors cursor-pointer disabled:opacity-50"
               >
                 <span className="text-sm font-medium">{m.name}</span>

@@ -8,7 +8,7 @@ import { CATCH_INSTALL_PROMPT } from "../lib/installPrompt";
 export const metadata: Metadata = {
   title: "Masanta",
   description:
-    "Nepali monthly budget tracking, bank balances, and next-month expense prediction",
+    "Budget tracking by Nepali or English month, bank balances, and next-month expense prediction",
   applicationName: "Masanta",
   appleWebApp: { capable: true, title: "Masanta", statusBarStyle: "default" },
   icons: { apple: "/icons/apple-touch-icon.png" },

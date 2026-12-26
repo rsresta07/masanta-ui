@@ -1,6 +1,6 @@
 # masanta-ui
 
-**Masanta** is a budget app for Nepali months. It shows what this month will likely cost, what next month will, and how much you can still spend. *Masanta* (मसान्त) means the end of the month.
+**Masanta** is a budget app for Nepali or English months. It shows what this month will likely cost, what next month will, and how much you can still spend. *Masanta* (मसान्त) means the end of the month.
 
 This is the website: a Next.js app that also installs on a phone or computer. It needs [masanta-api](https://github.com/rsresta07/masanta-api). There is a separate [Android app](https://github.com/rsresta07/masanta-app) that works without either.
 
@@ -73,7 +73,7 @@ The browser only talks to this site. `/api/*` is passed on to the API, which kee
 | [App shell](./docs/app-shell.md) | Layout, navigation, data loading, events, saved settings |
 | [Home and forecast](./docs/home-and-forecast.md) | Home, prediction cards, Insights |
 | [Entries](./docs/entries.md) | Adding and changing entries, one-line entry, loans, categories |
-| [Budget and months](./docs/budget-and-months.md) | Budget, past months, Nepali dates |
+| [Budget and months](./docs/budget-and-months.md) | Budget, past months, Nepali or English months |
 | [Goals and accounts](./docs/goals-and-accounts.md) | Goals, moving money, savings accounts, currencies |
 | [Planner](./docs/planner.md) | The six planner tabs, repeating bills, limits |
 | [Import and backup](./docs/import-and-backup.md) | Cashew, bank CSV, Excel, backups |
