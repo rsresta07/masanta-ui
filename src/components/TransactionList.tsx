@@ -33,6 +33,7 @@ function Row({ t, currency, goalView, onOpen }: { t: Transaction; currency?: str
   const details = [
     loan || (t.description !== t.category_name && !(goalView && isSaving) && t.category_name),
     where,
+    isSaving && t.to_account && `${back ? "out of" : "kept in"} ${t.to_account}`,
     isSaving && !goalView && (back ? "taken from savings" : "moved to savings"),
     !goalView && t.goal && `${cameIn ? "to" : "from"} ${t.goal}`,
     !t.linked && (loan ? "settled" : "not counted"),

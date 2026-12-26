@@ -71,3 +71,15 @@ export function goalOutlook(
     onTrack,
   };
 }
+
+/** The account a goal's money comes out of when it goes back to `account`: that one if it holds some, else the one holding most. */
+export function goalMoneyFrom(goal: { places?: { account: string; amount: number }[] }, account: string, accounts: { account: string }[]): string {
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const places = goal.places ?? [];
+  if (places.some((p) => same(p.account, account))) return account;
+  for (const p of places) {
+    const found = accounts.find((a) => same(a.account, p.account));
+    if (found) return found.account;
+  }
+  return account;
+}

@@ -22,6 +22,7 @@ API side: [Goals and accounts](https://github.com/rsresta07/masanta-api/blob/mai
 
 - **Goal money is shown apart** from an account's own balance, and never as money to spend.
 - **A savings account** is kept out of what you can spend as a whole. Marking one moves no money.
+- **Keep it in** puts goal money in another account than it came from. It is in `EntrySheet` and `MoveMoneyModal`, and starts as the same account. Going back, *Take it out of* starts with an account that holds some of the goal (`goalMoneyFrom` in [whatif.ts](../src/lib/whatif.ts)).
 - **Moving money** saves an ordinary entry, so it can be changed or deleted in Transactions.
 - **Other currencies** are shown with their value in NPR ([currency.ts](../src/lib/currency.ts)). Rates come from the API, never from the browser.
 

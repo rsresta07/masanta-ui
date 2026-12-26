@@ -24,7 +24,7 @@ API side: [Entries and categories](https://github.com/rsresta07/masanta-api/blob
 |---|---|
 | Spending | `expense` |
 | Income | `income` |
-| To a goal | `expense` in the bucket `Future You`. Never called spending on screen |
+| To a goal | `expense` in the bucket `Future You`. Never called spending on screen. *Keep it in*, when it is another account, is saved as `to_account` |
 | Lent, Borrowed | `lent`, `borrowed` |
 | Transfer | `transfer` |
 

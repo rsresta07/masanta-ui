@@ -134,6 +134,8 @@ function EntryForm({ kind: firstKind, date: firstDate, entry, onClose }: EntrySh
   const [date, setDate] = useState(entry?.date ?? firstDate ?? todayISO());
   const [accountPick, setAccountPick] = useState<string | null>(entry ? entry.account : null);
   const [toPick, setToPick] = useState(entry?.to_account ?? "");
+  // Goal money can be kept in another account than it came from; "" is the same one.
+  const [keepPick, setKeepPick] = useState(entry?.bucket === SAVINGS_BUCKET ? entry.to_account : "");
   const [oneLine, setOneLine] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -159,6 +161,9 @@ function EntryForm({ kind: firstKind, date: firstDate, entry, onClose }: EntrySh
   const goalOf = (name: string) => goals.find((g) => g.name.toLowerCase() === name.trim().toLowerCase());
   // A savings line needs no goal; then it is named like any category.
   const namedSaving = type === "saving" && (otherSaving || goals.length === 0 || (category !== "" && !goalOf(category)));
+  // Also when the goal is gone or not loaded yet, so that a change of the note loses nothing.
+  const canKeep = type === "saving" && accounts.length > 0 && (!!goalOf(category) || (!!entry?.to_account && category === entry.category_name));
+  const keep = canKeep && keepPick !== account ? keepPick : "";
   const receives = kind === "income" || kind === "borrowed";
   // The field both finds a category and names a new one, so the grid never has to grow.
   const shown = useMemo(() => {
@@ -203,7 +208,7 @@ function EntryForm({ kind: firstKind, date: firstDate, entry, onClose }: EntrySh
       amount: back ? -value : value,
       date,
       account,
-      to_account: kind === "transfer" ? toAccount : "",
+      to_account: kind === "transfer" ? toAccount : keep,
       bucket: type === "saving" ? SAVINGS_BUCKET : kind === "expense" ? bucket : "",
       note: note.trim(),
       goal: type === "saving" || kind === "transfer" ? "" : goal,
@@ -419,6 +424,22 @@ function EntryForm({ kind: firstKind, date: firstDate, entry, onClose }: EntrySh
             {kind !== "transfer" &&
               accounts.length > 0 &&
               accountSelect(receives !== back ? "Paid into" : "Paid from", account, setAccountPick, true)}
+            {canKeep && (
+              <label className="block space-y-1">
+                <span className="text-xs text-muted-foreground">{back ? "Taken out of" : "Keep it in"}</span>
+                <select value={keep} onChange={(e) => setKeepPick(e.target.value)} className={field}>
+                  <option value="">{account ? `Same account (${account})` : "Not written down"}</option>
+                  {keep && !has(keep) && <option value={keep}>{keep}</option>}
+                  {accounts
+                    .filter((a) => a.account !== account)
+                    .map((a) => (
+                      <option key={a.account} value={a.account}>
+                        {a.account} ({formatMoney(a.amount, a.currency)})
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
             {goals.length > 0 && type !== "saving" && kind !== "transfer" && (
               <label className="block space-y-1">
                 <span className="text-xs text-muted-foreground">{receives ? "Put it into a goal" : "Use money from a goal"}</span>

@@ -1019,6 +1019,8 @@ export const moveGoalMoney = async (data: {
   account: string;
   amount: number;
   direction: "to_goal" | "to_account";
+  /** The account that holds the goal's money, or held it when it comes back. */
+  keep_in: string;
 }): Promise<MoveGoalResult> => {
   const response = await axios.post(`${API_BASE}/budget/savings/move`, data);
   return response.data;

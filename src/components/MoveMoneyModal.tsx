@@ -13,6 +13,7 @@ import {
 } from "../api";
 import { formatMoney } from "../lib/currency";
 import { formatNPR } from "../lib/format";
+import { goalMoneyFrom } from "../lib/whatif";
 import { Sheet } from "./Sheet";
 
 const inputClass =
@@ -58,10 +59,13 @@ function MoveForm({ goal, onClose }: { goal: SavingsPlanItem; onClose: () => voi
 
   const [direction, setDirection] = useState<Direction>("to_goal");
   const [accountPick, setAccountPick] = useState("");
+  const [keepPick, setKeepPick] = useState("");
   const [amount, setAmount] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const account = accountPick || accounts[0]?.account || "";
+  const keep = keepPick || (direction === "to_goal" ? account : goalMoneyFrom(goal, account, accounts));
+  const heldIn = (a: string) => goal.places?.find((p) => p.account.toLowerCase() === a.toLowerCase())?.amount;
   const selected = accounts.find((a) => a.account === account);
 
   const submit = async (e: React.FormEvent) => {
@@ -76,7 +80,7 @@ function MoveForm({ goal, onClose }: { goal: SavingsPlanItem; onClose: () => voi
     setSaving(true);
     setError("");
     try {
-      await moveGoalMoney({ goal: goal.name, account, amount: value, direction });
+      await moveGoalMoney({ goal: goal.name, account, amount: value, direction, keep_in: keep });
       await Promise.all(
         ["savings", "budget-workspace", "transactions", "networth", "insights"].map((key) =>
           queryClient.invalidateQueries({ queryKey: [key] }),
@@ -104,7 +108,10 @@ function MoveForm({ goal, onClose }: { goal: SavingsPlanItem; onClose: () => voi
             type="button"
             role="tab"
             aria-selected={direction === value}
-            onClick={() => setDirection(value)}
+            onClick={() => {
+              setDirection(value);
+              setKeepPick("");
+            }}
             className={clsx(
               "h-9 rounded-sm text-sm font-medium transition-colors cursor-pointer",
               direction === value ? "bg-background text-foreground shadow-sm" : "text-muted-foreground",
@@ -129,6 +136,19 @@ function MoveForm({ goal, onClose }: { goal: SavingsPlanItem; onClose: () => voi
             {accounts.map((a) => (
               <option key={a.account} value={a.account}>
                 {a.account} ({formatMoney(a.amount, a.currency)})
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="mv-keep" className="block text-xs text-muted-foreground mb-1">
+            {direction === "to_goal" ? "Keep it in" : "Take it out of"}
+          </label>
+          <select id="mv-keep" value={keep} onChange={(e) => setKeepPick(e.target.value)} className={inputClass}>
+            {accounts.map((a) => (
+              <option key={a.account} value={a.account}>
+                {a.account === account ? `Same account (${account})` : a.account}
+                {a.account !== account && heldIn(a.account) ? ` (holds ${formatNPR(heldIn(a.account) ?? 0)})` : ""}
               </option>
             ))}
           </select>
