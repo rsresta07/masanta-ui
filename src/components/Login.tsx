@@ -120,7 +120,7 @@ export function Login({ onLoginSuccess }: { onLoginSuccess: () => void }) {
               <p className="text-muted-foreground leading-relaxed">
                 Add <code className="text-foreground">GOOGLE_CLIENT_ID</code> to the API&apos;s{" "}
                 <code className="text-foreground">.env</code> file and restart the API. The steps are
-                in DEPLOY.md.
+                in the API&apos;s docs/deploy.md.
               </p>
             </div>
           ) : (
