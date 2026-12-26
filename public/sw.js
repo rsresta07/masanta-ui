@@ -1,6 +1,6 @@
 // The app's only service worker: offline shell, push notifications, and what a tap on them opens.
 // Static assets are cached, pages fall back to the last copy, the API is never cached.
-const CACHE = "budget-shell-v3";
+const CACHE = "masanta-shell-v5";
 // `next dev` registers /sw.js?dev=1: push works there, but nothing is cached, so edits show at once.
 const DEV = new URL(self.location.href).searchParams.has("dev");
 
@@ -58,7 +58,7 @@ self.addEventListener("push", (e) => {
   } catch {
     // Not from our server; shown with the fallback text below.
   }
-  const { title = "Budget Predictor", body = "Open the app to see what is new.", url = "/", tag = "", nid = "" } = data;
+  const { title = "Masanta", body = "Open the app to see what is new.", url = "/", tag = "", nid = "" } = data;
   e.waitUntil(
     Promise.all([
       self.registration.showNotification(title, {

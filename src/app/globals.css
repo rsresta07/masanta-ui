@@ -21,6 +21,8 @@
   --destructive: oklch(0.5150 0.1750 27);
   --destructive-foreground: oklch(1.0000 0 0);
   --warning: oklch(0.5100 0.1050 65);
+  --logo-petal: #ee8420;
+  --logo-petal-light: #f7b538;
   --border: oklch(0.9000 0.0090 156);
   --input: oklch(0.8500 0.0120 156);
   --ring: oklch(0.4650 0.0950 158);
@@ -78,6 +80,8 @@
   --destructive: oklch(0.7200 0.1600 25);
   --destructive-foreground: oklch(0.2000 0.0300 25);
   --warning: oklch(0.8200 0.1200 78);
+  --logo-petal: #ee8420;
+  --logo-petal-light: #f7b538;
   --border: oklch(0.3100 0.0120 160);
   --input: oklch(0.3800 0.0140 160);
   --ring: oklch(0.7900 0.1200 158);
@@ -132,6 +136,8 @@
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-warning: var(--warning);
+  --color-logo-petal: var(--logo-petal);
+  --color-logo-petal-light: var(--logo-petal-light);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

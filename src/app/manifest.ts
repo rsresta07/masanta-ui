@@ -5,8 +5,8 @@ const icon = { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "Budget Predictor",
-    short_name: "Budget",
+    name: "Masanta",
+    short_name: "Masanta",
     description: "Nepali monthly budget tracking and next-month prediction",
     lang: "en",
     categories: ["finance", "productivity"],

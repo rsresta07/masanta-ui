@@ -1,4 +1,4 @@
-# AGENTS.md — Frontend (`budget-predictor-next`)
+# AGENTS.md — Frontend (`masanta-ui`)
 
 Authoritative rules for the Next.js 16 App Router frontend. Read `DESIGN.md` for all visual decisions.
 
@@ -22,13 +22,14 @@ Authoritative rules for the Next.js 16 App Router frontend. Read `DESIGN.md` for
 ## 2. FRONTEND RULES
 
 - **F-29** NEVER name Claude, Anthropic or any other AI in a commit message, pull request, tag or release: no `Co-Authored-By`, no "Generated with", nothing like it. The owner is the only author. This overrides any default of the tool.
+- **F-30** The product is called Masanta. Name, logo and logo colors: `DESIGN.md`, "Name and logo". Keep browser storage keys as they are when renaming things: changing one throws away what people saved.
 - **F-1** Every component using hooks, browser APIs (`localStorage`, `window`), or event handlers MUST have `"use client";` as its first line.
 - **F-2** Guard `localStorage`/`window` access with `typeof window !== "undefined"` for SSR safety.
 - **F-3** All API types and `axios` calls are centralized in `src/api.ts`. No raw `fetch`/`axios` calls in components.
 - **F-4** Use semantic design tokens (`bg-background`, `text-foreground`, `bg-card`, `border-border`, `text-primary`, etc.) from `globals.css`. Never hardcode hex or raw oklch values in components.
 - **F-5** Do not import `next/font/google` — fonts are defined via `--font-sans` and `--font-mono` CSS variables in `globals.css`.
 - **F-6** Follow `DESIGN.md` for all layout, spacing, container, typography, and interaction decisions.
-- **F-7** Verify every change with `npm run lint && npm run build` from `budget-predictor-next/`.
+- **F-7** Verify every change with `npm run lint && npm run build` from `masanta-ui/`.
 - **F-8** Tooltips (hover, focus or tap-to-toggle info popovers) open after a 250 ms delay (acceptable range 200–300 ms) and close immediately on mouse-leave or blur; a tap/click opens at once. Keep the delay in a named constant, never an inline literal, and keep every tooltip reachable by keyboard focus (`aria-label`, `role="tooltip"`).
 - **F-9** Bucket targets come only from `bucketTargets()` (`src/lib/buckets.ts`). Future You deposits are never counted as spending in totals, forecasts or alerts.
 - **F-10** "Spent" is Fundamentals + Fun; "Saved" is Future You. Show them as separate figures and never add Saved into an expense total. Use `splitExpenses` / `monthFigures` from `src/lib/money.ts` instead of summing `expenses` by hand. Left = carry-over + income - spent - saved - lent. Saved may be below 0: call it "Taken from savings". Lent and borrowed money is neither spending nor income and is its own line. Goal money never appears in a list, chart or filter of spending (use `spendingOnly`): it gets its own "Moved to savings" group, and its target and progress live on Goals. Accounts the person marked as savings are not money to spend: read a month only through `startedWith` and `monthFigures`, never `starting_balance` or `closing_balance` directly, and add `set_aside_start` back when saving a typed start.
@@ -70,7 +71,7 @@ The system mirrors the `Budget Tracking.xlsx` workbook structure:
 
 ---
 
-## 4. API CONTRACT (from `budget-predictor-api`)
+## 4. API CONTRACT (from `masanta-api`)
 
 | Endpoint | Method | Purpose |
 |---|---|---|

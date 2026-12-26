@@ -1,6 +1,6 @@
-# DESIGN.md — Budget Predictor Design System
+# DESIGN.md — Masanta Design System
 
-Design source of truth for `budget-predictor-next`. Derives color tokens from `src/app/globals.css`. All other principles (layout, typography, spacing, radii, interaction) are project-specific and must be preserved.
+Design source of truth for `masanta-ui`. Derives color tokens from `src/app/globals.css`. All other principles (layout, typography, spacing, radii, interaction) are project-specific and must be preserved.
 
 ---
 
@@ -15,6 +15,26 @@ The look follows Cashew: a softly tinted page, rounded white (or dark grey) card
 - **Plain words.** "You'll likely spend", "Left when the month ends", "Needs / Wants / Savings". No jargon, no internal bucket names.
 - **Lists:** rows inside one card, each with its `CategoryIcon`. A row is never its own card.
 - **Settings and forms:** one card per section.
+
+---
+
+### Name and logo
+
+The product is **Masanta** (मसान्त), "the end of the month". It is always written "Masanta". Where a stranger meets it for the first time, such as a store, add what it does: "Masanta: Budget Predictor".
+
+The logo is an M whose last stroke stops at a marigold: the last day of the month, and the full stop.
+
+| Part | Color |
+|---|---|
+| Background | `#14532f` |
+| M | `#f4faf5` |
+| Marigold, 1st and 3rd ring | `#ee8420` (`--logo-petal`) |
+| Marigold, 2nd ring and heart | `#f7b538` (`--logo-petal-light`) |
+
+- The source is `public/icons/logo.svg`, the same file as `assets/icon.svg` in `masanta-app`. The PNGs and `favicon.ico` are made from it: change all of them together, in both projects, and raise `CACHE` in `public/sw.js`.
+- Inside the app use `components/Logo.tsx`: the M takes the text color, the flower keeps its own colors. Where only one color is allowed (Android themed icon, notification badge), every second ring is cut out.
+- The two marigold colors belong to the logo only. Never use them for a button, a state or a chart.
+- The browser tab icon (`favicon.ico`, and `assets/images/favicon.png` in `masanta-app`) is the marigold alone on a transparent background: an M is unreadable that small. Everywhere else, never draw the M without its flower, tilt it, or put it on a photo.
 
 ---
 

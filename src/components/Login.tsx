@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Script from "next/script";
 import { useQuery } from "@tanstack/react-query";
-import { Wallet } from "lucide-react";
+import { Logo } from "./Logo";
 import { errorMessage, getGoogleClientId, loginWithGoogle } from "../api";
 
 interface GoogleId {
@@ -73,8 +73,8 @@ export function Login({ onLoginSuccess }: { onLoginSuccess: () => void }) {
       <div className="w-full max-w-sm mx-auto space-y-8">
         <div className="space-y-4">
           <div className="flex items-center gap-2 text-primary">
-            <Wallet className="size-5" />
-            <span className="text-sm font-bold">Budget Predictor</span>
+            <Logo className="h-6 w-7" />
+            <span className="text-base font-bold">Masanta</span>
           </div>
           <h1 className="text-3xl font-bold tracking-tight text-balance">
             Know what next month will cost.

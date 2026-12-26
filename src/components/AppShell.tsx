@@ -23,9 +23,9 @@ import {
   Settings,
   Tags,
   Target,
-  Wallet,
   type LucideIcon,
 } from "lucide-react";
+import { Logo } from "./Logo";
 import { clsx } from "clsx";
 import { getMe } from "../api";
 import { followDevice, useHiddenAmounts } from "../lib/prefs";
@@ -146,8 +146,8 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
         <div className="h-14 flex items-center justify-between px-4">
           {!collapsed && (
             <Link href="/" className="flex items-center gap-2.5 text-sm font-bold tracking-tight">
-              <Wallet className="size-5 text-sidebar-primary shrink-0" />
-              <span className="truncate">Budget Predictor</span>
+              <Logo className="h-5 w-6 text-sidebar-primary shrink-0" />
+              <span className="truncate">Masanta</span>
             </Link>
           )}
           <button

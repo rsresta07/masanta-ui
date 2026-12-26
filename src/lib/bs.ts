@@ -1,8 +1,8 @@
 import { BS_MONTH_NAMES } from "./format";
 
 /**
- * The Nepali (Bikram Sambat) calendar, for picking dates only. Same table as `bs/` in budget-predictor-api
- * and `src/core/bs.ts` in budget-predictor-mobile; the API decides which month an entry falls in.
+ * The Nepali (Bikram Sambat) calendar, for picking dates only. Same table as `bs/` in masanta-api
+ * and `src/core/bs.ts` in masanta-app; the API decides which month an entry falls in.
  *
  * A DAY is a whole number (days since 1 Jan 1970) and a MONTH is year * 12 + index, so the next is just +1.
  */

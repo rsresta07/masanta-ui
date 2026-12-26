@@ -6,12 +6,12 @@ import { PwaRegister } from "../components/PwaRegister";
 import { CATCH_INSTALL_PROMPT } from "../lib/installPrompt";
 
 export const metadata: Metadata = {
-  title: "Budget Predictor",
+  title: "Masanta",
   description:
     "Nepali monthly budget tracking, bank balances, and next-month expense prediction",
-  applicationName: "Budget Predictor",
-  appleWebApp: { capable: true, title: "Budget", statusBarStyle: "default" },
-  icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png" },
+  applicationName: "Masanta",
+  appleWebApp: { capable: true, title: "Masanta", statusBarStyle: "default" },
+  icons: { apple: "/icons/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {

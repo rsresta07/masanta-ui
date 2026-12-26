@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-export const metadata: Metadata = { title: "Page not found · Budget Predictor" };
+export const metadata: Metadata = { title: "Page not found · Masanta" };
 
 /** Works signed in or not, so it does not use AppShell. */
 export default function NotFound() {
