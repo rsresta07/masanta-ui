@@ -1047,7 +1047,7 @@ export default function SettingsPage() {
                         ? "e.g. eSewa, Khalti"
                         : newAccKind === "Cash"
                           ? "e.g. Cash"
-                          : "e.g. LSL, PCBL, NIC Asia"
+                          : "e.g. the name of your bank"
                     }
                     value={newAccName}
                     onChange={(e) => setNewAccName(e.target.value)}

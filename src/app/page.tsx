@@ -52,7 +52,10 @@ export default function ForecastPage() {
           {errorMessage(error, "Could not load your forecast.")}
         </p>
       ) : !hasForecast && !hasActivity ? (
-        <Welcome />
+        <div className="space-y-4">
+          <Welcome />
+          <AccountStrip accounts={month?.accounts ?? []} rates={data?.rates ?? { NPR: 1 }} />
+        </div>
       ) : (
         <div className="space-y-4">
           {both && pred && outlook && (

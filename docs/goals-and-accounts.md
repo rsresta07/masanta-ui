@@ -13,7 +13,7 @@ API side: [Goals and accounts](https://github.com/rsresta07/masanta-api/blob/mai
 | `/savings` | Goals: progress, where the money is, where it came from, how long it will take |
 | `MoveMoneyModal` | Moves money between an account and a goal |
 | `/settings?tab=accounts` | Balances, currencies, which accounts are savings |
-| Home, `AccountStrip` | All accounts in a row |
+| Home, `AccountStrip` | All accounts in a row, or a link to add the first one |
 | `AccountChooser`, on all three | Marks accounts as savings |
 
 ---
