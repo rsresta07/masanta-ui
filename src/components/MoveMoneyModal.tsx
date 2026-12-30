@@ -11,9 +11,10 @@ import {
   pickCurrentMonth,
   type SavingsPlanItem,
 } from "../api";
-import { formatMoney } from "../lib/currency";
+import { accountDetail } from "../lib/currency";
 import { formatNPR } from "../lib/format";
 import { goalMoneyFrom } from "../lib/whatif";
+import { ChipRow } from "./ChipRow";
 import { Sheet } from "./Sheet";
 
 const inputClass =
@@ -123,36 +124,22 @@ function MoveForm({ goal, onClose }: { goal: SavingsPlanItem; onClose: () => voi
       </div>
 
       <form onSubmit={submit} className="space-y-4">
-        <div>
-          <label htmlFor="mv-account" className="block text-xs text-muted-foreground mb-1">
-            {direction === "to_goal" ? "Take from" : "Put into"}
-          </label>
-          <select
-            id="mv-account"
-            value={account}
-            onChange={(e) => setAccountPick(e.target.value)}
-            className={inputClass}
-          >
-            {accounts.map((a) => (
-              <option key={a.account} value={a.account}>
-                {a.account} ({formatMoney(a.amount, a.currency)})
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label htmlFor="mv-keep" className="block text-xs text-muted-foreground mb-1">
-            {direction === "to_goal" ? "Keep it in" : "Take it out of"}
-          </label>
-          <select id="mv-keep" value={keep} onChange={(e) => setKeepPick(e.target.value)} className={inputClass}>
-            {accounts.map((a) => (
-              <option key={a.account} value={a.account}>
-                {a.account === account ? `Same account (${account})` : a.account}
-                {a.account !== account && heldIn(a.account) ? ` (holds ${formatNPR(heldIn(a.account) ?? 0)})` : ""}
-              </option>
-            ))}
-          </select>
-        </div>
+        <ChipRow
+          label={direction === "to_goal" ? "Take from" : "Put into"}
+          value={account}
+          onChange={setAccountPick}
+          options={accounts.map((a) => ({ key: a.account, label: a.account, detail: accountDetail(a) }))}
+        />
+        <ChipRow
+          label={direction === "to_goal" ? "Keep it in" : "Take it out of"}
+          value={keep}
+          onChange={setKeepPick}
+          options={accounts.map((a) => {
+            const held = heldIn(a.account);
+            const detail = [a.account === account && "same account", held && `holds ${formatNPR(held)}`].filter(Boolean).join(" · ");
+            return { key: a.account, label: a.account, detail: detail || undefined };
+          })}
+        />
         <div>
           <label htmlFor="mv-amount" className="block text-xs text-muted-foreground mb-1">
             Amount (NPR)

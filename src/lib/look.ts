@@ -11,17 +11,17 @@ export const COLOR_CHOICES = [
   "#4caf50", "#8bc34a", "#ffb300", "#ff7043", "#8d6e63", "#607d8b",
 ];
 
-// For categories nobody styled yet: a word in the name picks the emoji.
-const WORDS: [RegExp, string][] = [
-  [/grocer|vegetable|kirana/, "🥬"],
-  [/coffee|cafe/, "☕"],
-  [/tea|chiya|boba/, "🧋"],
-  [/candy|snack|sweet|bakery/, "🍬"],
-  [/eat|food|dining|lunch|dinner|breakfast|restaurant|momo/, "🍔"],
+// For categories nobody styled yet: a word in the name picks the emoji. The last one groups what can stand in for each other.
+const WORDS: [RegExp, string, ("food" | "ride")?][] = [
+  [/grocer|vegetable|kirana|bhat ?bhateni|supermarket|big ?mart/, "🥬"],
+  [/coffee|cafe/, "☕", "food"],
+  [/tea|chiya|boba/, "🧋", "food"],
+  [/candy|snack|sweet|bakery/, "🍬", "food"],
+  [/eat|food|dining|lunch|dinner|breakfast|restaurant|momo/, "🍔", "food"],
   [/rent|house|home/, "🏠"],
-  [/bike|scooter/, "🏍️"],
-  [/petrol|fuel/, "⛽"],
-  [/bus|transit|transport|taxi|ride|commut/, "🚌"],
+  [/bike|scooter/, "🏍️", "ride"],
+  [/petrol|fuel/, "⛽", "ride"],
+  [/bus|transit|transport|taxi|ride|commut/, "🚌", "ride"],
   [/travel|trip|flight/, "✈️"],
   [/shop|cloth|mart/, "🛍️"],
   [/internet|wifi/, "🌐"],
@@ -39,6 +39,17 @@ const WORDS: [RegExp, string][] = [
   [/deposit|bank|interest/, "🏦"],
   [/lent|loan|shar/, "🤝"],
 ];
+
+/** The first category that is about the same thing as `text`: "Bhatbhateni" goes to Groceries, "petrol" to Transportation. */
+export function sameSort<T extends { name: string }>(text: string, options: readonly T[]): T | undefined {
+  // Only at the start of a word, or "toffee" would be a fee.
+  const words = text.trim().toLowerCase().split(/\s+/);
+  const at = WORDS.findIndex(([re]) => words.some((_, i) => words.slice(i).join(" ").search(re) === 0));
+  if (at < 0) return undefined;
+  const sortOf = (name: string) => WORDS.findIndex(([re]) => re.test(name.toLowerCase()));
+  const group = WORDS[at][2];
+  return options.find((o) => sortOf(o.name) === at) ?? (group ? options.find((o) => WORDS[sortOf(o.name)]?.[2] === group) : undefined);
+}
 
 function hash(s: string): number {
   let h = 0;

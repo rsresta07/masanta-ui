@@ -79,3 +79,13 @@ export function formatDay(date: string): string {
   const year = date.slice(0, 4) === today.slice(0, 4) ? "" : ` ${d.getFullYear()}`;
   return `${d.toLocaleDateString("en-US", { weekday: "short" })}, ${d.getDate()} ${MONTH_SHORT[d.getMonth()]}${year}`;
 }
+
+/** The time of day as HH:MM where the person is. */
+export const clockOf = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+
+/** "14:05" as "2:05 PM"; empty stays empty. */
+export function formatTime(time: string | undefined): string {
+  if (!time) return "";
+  const hour = Number(time.slice(0, 2));
+  return `${hour % 12 || 12}:${time.slice(3, 5)} ${hour < 12 ? "AM" : "PM"}`;
+}

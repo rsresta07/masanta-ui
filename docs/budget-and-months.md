@@ -11,6 +11,7 @@ API side: [Months and budget](https://github.com/rsresta07/masanta-api/blob/main
 | Page | Shows |
 |---|---|
 | `/workbook` | One month: income, needs, wants, savings, limits, unusual spending. The current month first |
+| `/workbook/edit?month=<id>` | Edit on that page: the budget and how to divide it, and corrections of what fills in by itself |
 | `/history` | All months, with search and a filter by type |
 | `/settings`, General | [Nepali or English months](#nepali-or-english-months), and the percentages of the current month |
 
@@ -19,7 +20,9 @@ API side: [Months and budget](https://github.com/rsresta07/masanta-api/blob/main
 ## 2. State & Workflows
 
 - **Names on screen:** `Fundamentals` is Needs, `Fun Bucket` is Wants, `Future You` is Savings. The API names never appear; [buckets.ts](../src/lib/buckets.ts) translates.
-- **Saving a month** sends the whole month, so start from the newest copy.
+- **Saving a month** sends the whole month, so [MonthEditor.tsx](../src/components/MonthEditor.tsx) loads the newest copy first, and a part nobody changed is sent as it is by then.
+- **Both pages fold:** every section is a `Fold` ([Fold.tsx](../src/components/Fold.tsx)) with its figure on the right. *Money left* unfolds the sum: started with, income, spent, savings, loans.
+- **Editing** shows lines to read; a click opens one in a sheet. Nothing is kept until *Save*. Correcting a total leaves the single entries as they are.
 - **Starting money** leaves out savings accounts and goals: it is what there was to spend.
 - **Carry over** sets a month's start to what the month before left. Use it after correcting an older month.
 - **Dates:** [bs.ts](../src/lib/bs.ts) has the same month table as the API and the phone app. Change all three together.
@@ -59,7 +62,7 @@ What moves where: [Months and budget](https://github.com/rsresta07/masanta-api/b
 
 ## 4. Source Files Reference
 
-* [src/app/workbook/page.tsx](../src/app/workbook/page.tsx), [src/app/history/page.tsx](../src/app/history/page.tsx)
+* [src/app/workbook/page.tsx](../src/app/workbook/page.tsx), [src/app/workbook/edit/page.tsx](../src/app/workbook/edit/page.tsx), [src/app/history/page.tsx](../src/app/history/page.tsx)
 * [src/app/settings/page.tsx](../src/app/settings/page.tsx)
 * [src/components/settings/CalendarCard.tsx](../src/components/settings/CalendarCard.tsx), [src/lib/useCalendar.ts](../src/lib/useCalendar.ts)
 * [src/lib/bs.ts](../src/lib/bs.ts), [src/lib/buckets.ts](../src/lib/buckets.ts), [src/lib/money.ts](../src/lib/money.ts)

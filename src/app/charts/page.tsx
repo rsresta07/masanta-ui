@@ -4,7 +4,7 @@ import { Tabs } from "../../components/Tabs";
 import { Card } from "../../components/Card";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AppShell } from "../../components/AppShell";
 import { axisTick, ChartTooltip, shortMonth } from "../../components/ChartTooltip";
 import { errorMessage, getBudgetWorkspace, pickCurrentMonth } from "../../api";
@@ -30,18 +30,24 @@ const TYPES: Series[] = [
 ];
 const SPANS = [6, 12, 24] as const;
 
+/** Hovering one chart shows the same month in the other; a click picks it for the whole page. */
 function MonthChart({
   title,
   note,
   rows,
   series,
   stacked,
+  picked,
+  onPick,
 }: {
   title: string;
   note: string;
   rows: Row[];
   series: Series[];
   stacked?: boolean;
+  /** The month `Where it went` shows, by name. */
+  picked?: string;
+  onPick: (month: string) => void;
 }) {
   return (
     <Card className="space-y-4">
@@ -59,7 +65,12 @@ function MonthChart({
       </div>
       <div className="h-60">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={rows} barGap={2} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
+          <BarChart
+            data={rows}
+            syncId="insights"
+            className="cursor-pointer"
+            onClick={({ activeLabel }) => activeLabel !== undefined && onPick(String(activeLabel))}
+            barGap={2} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}>
             <CartesianGrid vertical={false} stroke="var(--border)" />
             <XAxis dataKey="month" tickFormatter={shortMonth} tick={axisTick} axisLine={false} tickLine={false} />
             <YAxis width={36} tickFormatter={formatCompact} tick={axisTick} axisLine={false} tickLine={false} />
@@ -74,7 +85,9 @@ function MonthChart({
                 stroke={stacked ? "var(--card)" : undefined}
                 strokeWidth={stacked ? 1 : 0}
                 radius={!stacked || i === series.length - 1 ? [4, 4, 0, 0] : 0}
-              />
+              >
+                {rows.map((r) => <Cell key={r.month} opacity={!rows.some((x) => x.month === picked) || r.month === picked ? 1 : 0.55} />)}
+              </Bar>
             ))}
           </BarChart>
         </ResponsiveContainer>
@@ -121,6 +134,8 @@ export default function InsightsPage() {
   const [monthId, setMonthId] = useState("");
   const month = months.find((m) => m.id === monthId) ?? pickCurrentMonth(months);
 
+  const follow = { picked: month?.name, onPick: (name: string) => setMonthId(months.find((m) => m.name === name)?.id ?? "") };
+
   const { flow, types } = useMemo(() => {
     const shown = months.slice(0, span).reverse();
     return {
@@ -160,12 +175,14 @@ export default function InsightsPage() {
               note="When spent is shorter than income, you had money over."
               rows={flow}
               series={FLOW}
+              {...follow}
             />
             <MonthChart
               title="Needs and wants"
               note="What you spent on. Savings are not part of it."
               rows={types}
               series={TYPES}
+              {...follow}
               stacked
             />
           </div>

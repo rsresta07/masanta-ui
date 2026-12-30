@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { Pencil } from "lucide-react";
 import { clsx } from "clsx";
 import type { BudgetMonth, Outlook } from "../api";
 import { formatDateRange, formatNPR } from "../lib/format";
@@ -9,7 +11,7 @@ import { DailySpend } from "./DailySpend";
 
 /** The month at a glance: how much of the budget is left, against how much of the month is left. */
 export function BudgetCard({ month, outlook }: { month: BudgetMonth; outlook?: Outlook | null }) {
-  const { spent, saved, lent, pool, left } = monthFigures(month);
+  const { spent, saved, pool, left } = monthFigures(month);
   // Without a budget the money of the month is the ceiling.
   const limit = month.budget > 0 ? month.budget : Math.max(0, pool - saved);
   const remaining = limit - spent;
@@ -19,9 +21,15 @@ export function BudgetCard({ month, outlook }: { month: BudgetMonth; outlook?: O
 
   return (
     <Card aria-label={`Budget for ${month.name}`} className="space-y-4">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-base font-bold">{month.name}</h2>
-        <p className="text-xs text-muted-foreground">{formatDateRange(month.start_date, month.end_date)}</p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-base font-bold">{month.name}</h2>
+          <p className="text-xs text-muted-foreground">{formatDateRange(month.start_date, month.end_date)}</p>
+        </div>
+        <Link href={`/workbook/edit?month=${encodeURIComponent(month.id)}`} className="flex shrink-0 items-center gap-2 h-11 lg:h-9 px-4 rounded-full bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition">
+          <Pencil className="size-4" />
+          Edit
+        </Link>
       </div>
       <p>
         <span className={clsx("amt text-4xl font-bold tracking-tight", over ? "text-destructive" : "text-foreground")}>
@@ -55,22 +63,32 @@ export function BudgetCard({ month, outlook }: { month: BudgetMonth; outlook?: O
       </div>
 
       {month.is_current && outlook ? <DailySpend outlook={outlook} left={left} /> : null}
-
-      <dl className={clsx("grid grid-cols-2 gap-x-4 gap-y-3 pt-4 border-t border-border", lent === 0 ? "sm:grid-cols-5" : "sm:grid-cols-3 xl:grid-cols-6")}>
-        {[
-          { label: "Started with", value: startedWith(month) },
-          { label: "Income", value: month.total_net_income, tone: "text-primary" },
-          { label: "Spent", value: spent },
-          saved < 0 ? { label: "Taken from savings", value: -saved } : { label: "Saved", value: saved },
-          ...(lent === 0 ? [] : [lent > 0 ? { label: "Lent out", value: lent } : { label: "Borrowed or given back", value: -lent }]),
-          { label: "Money left", value: left, tone: left < 0 ? "text-destructive" : "text-primary" },
-        ].map((f) => (
-          <div key={f.label}>
-            <dt className="text-xs text-muted-foreground">{f.label}</dt>
-            <dd className={clsx("font-mono text-sm font-bold mt-0.5", f.tone)}>{formatNPR(f.value)}</dd>
-          </div>
-        ))}
-      </dl>
     </Card>
+  );
+}
+
+/** What the month started with, came in and went out, down to what is left. */
+export function MonthSum({ month }: { month: BudgetMonth }) {
+  const { spent, saved, lent, left } = monthFigures(month);
+  const rows = [
+    { label: "Started with", sign: "", value: startedWith(month) },
+    { label: "Income", sign: "+", value: month.total_net_income },
+    { label: "Spent", sign: "−", value: spent },
+    saved < 0 ? { label: "Taken from savings", sign: "+", value: -saved } : { label: "Moved to savings", sign: "−", value: saved },
+    ...(lent === 0 ? [] : [lent > 0 ? { label: "Lent out", sign: "−", value: lent } : { label: "Borrowed or given back", sign: "+", value: -lent }]),
+  ];
+  return (
+    <dl className="space-y-2 text-sm">
+      {rows.map((r) => (
+        <div key={r.label} className="flex items-baseline justify-between gap-3">
+          <dt className="text-muted-foreground">{r.label}</dt>
+          <dd className="font-mono tabular-nums">{r.sign && <span className="text-muted-foreground">{r.sign} </span>}{formatNPR(r.value)}</dd>
+        </div>
+      ))}
+      <div className="flex items-baseline justify-between gap-3 border-t border-border pt-2 font-bold">
+        <dt>Money left</dt>
+        <dd className="font-mono tabular-nums">{formatNPR(left)}</dd>
+      </div>
+    </dl>
   );
 }

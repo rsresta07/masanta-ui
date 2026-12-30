@@ -26,11 +26,14 @@ export function CategoryIcon({
   look,
   size = "md",
   transfer = false,
+  square = false,
 }: {
   name: string;
   look?: Look;
   size?: keyof typeof SIZES;
   transfer?: boolean;
+  /** A tile with round corners, for a grid. */
+  square?: boolean;
 }) {
   const looks = useLooks();
   if (transfer) {
@@ -44,7 +47,7 @@ export function CategoryIcon({
   return (
     <span
       aria-hidden
-      className={clsx("flex shrink-0 items-center justify-center rounded-full leading-none", SIZES[size])}
+      className={clsx("flex shrink-0 items-center justify-center leading-none", square ? "rounded-lg" : "rounded-full", SIZES[size])}
       style={{ backgroundColor: `color-mix(in oklab, ${color} 28%, var(--card))` }}
     >
       {icon}

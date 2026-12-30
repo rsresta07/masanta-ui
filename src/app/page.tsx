@@ -8,22 +8,20 @@ import { AppShell } from "../components/AppShell";
 import { InstallCard } from "../components/pwa/InstallCard";
 import { RecentEntries } from "../components/RecentEntries";
 import { CategoryForecast } from "../components/forecast/CategoryForecast";
-import { MonthTiles, type MonthView } from "../components/forecast/MonthTiles";
+import { MonthTiles } from "../components/forecast/MonthTiles";
 import { NextMonth } from "../components/forecast/NextMonth";
 import { PlannedCosts } from "../components/forecast/PlannedCosts";
 import { ThisMonth } from "../components/forecast/ThisMonth";
 import { TrackRecord } from "../components/forecast/TrackRecord";
 import { Welcome } from "../components/forecast/Welcome";
 import { errorMessage, getBudgetWorkspace, pickCurrentMonth } from "../api";
-
-// Kept while the app is open, so hiding amounts or coming back does not jump to the other month.
-let lastView: MonthView = "now";
+import { keepMonthView, lastMonthView, type MonthView } from "../lib/monthView";
 
 export default function ForecastPage() {
   // Phones show one month at a time; wider screens show both.
-  const [view, setViewState] = useState<MonthView>(() => lastView);
+  const [view, setViewState] = useState<MonthView>(lastMonthView);
   const setView = (v: MonthView) => {
-    lastView = v;
+    keepMonthView(v);
     setViewState(v);
   };
   const { data, isLoading, error } = useQuery({
@@ -54,7 +52,7 @@ export default function ForecastPage() {
       ) : !hasForecast && !hasActivity ? (
         <div className="space-y-4">
           <Welcome />
-          <AccountStrip accounts={month?.accounts ?? []} rates={data?.rates ?? { NPR: 1 }} />
+          <AccountStrip accounts={month?.accounts ?? []} />
         </div>
       ) : (
         <div className="space-y-4">
@@ -66,6 +64,7 @@ export default function ForecastPage() {
               next={{ name: pred.next_month, amount: pred.predicted_total_expense }}
             />
           )}
+          <AccountStrip accounts={month?.accounts ?? []} />
           <div className="grid gap-4 md:grid-cols-2 md:items-start">
             {outlook && month && (
               <div className={clsx("min-w-0", both && view !== "now" && "max-md:hidden")}>
@@ -82,7 +81,6 @@ export default function ForecastPage() {
           </div>
           <InstallCard place="home" />
           {data && <PlannedCosts plans={data.planned ?? []} months={data.months} looks={data.looks ?? []} />}
-          <AccountStrip accounts={month?.accounts ?? []} rates={data?.rates ?? { NPR: 1 }} />
           <div className="grid gap-4 md:grid-cols-2 md:items-start">
             <CategoryForecast pred={pred} outlook={outlook} view={view} onView={setView} tiled={both} />
             <div className="min-w-0 space-y-4">

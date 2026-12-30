@@ -71,3 +71,11 @@ export function accountRole(a: { amount: number; currency?: string; savings?: bo
   if (!a.in_goals) return role;
   return `${role}, ${a.amount > 0 ? formatMoney(a.in_goals, a.currency) : "all"} of it for goals`;
 }
+
+/** What a picker says under an account: all the money in it. How much of that is for goals is on Home and Goals. */
+export const accountDetail = (a: { amount: number; currency?: string; in_goals?: number }): string => formatMoney(heldIn(a), a.currency);
+
+/** The account an entry starts with: the one used last, or else the first you pay from. Empty only when there is none. */
+export function usualAccount(accounts: { account: string; savings?: boolean }[], last: string): string {
+  return (accounts.find((a) => a.account === last) ?? accounts.find((a) => !a.savings) ?? accounts[0])?.account ?? "";
+}

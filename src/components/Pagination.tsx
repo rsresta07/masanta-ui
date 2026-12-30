@@ -9,7 +9,8 @@ interface InfinitePaginationProps {
   hasMore: boolean;
   isFetchingNextPage: boolean;
   onLoadMore: () => void;
-  loadedCount: number;
+  /** Leave it out where the number says nothing useful. */
+  loadedCount?: number;
   totalCount?: number;
   itemLabel?: string;
 }
@@ -72,13 +73,12 @@ export function Pagination(props: PaginationProps) {
       <div className="flex flex-col items-center gap-2 pt-4">
         <div ref={sentinelRef} className="h-1 w-full" aria-hidden="true" />
         <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-muted-foreground font-mono tabular-nums">
-          <span>
-            Showing {props.loadedCount}
-            {typeof props.totalCount === "number"
-              ? ` of ${props.totalCount}`
-              : ""}{" "}
-            {label}
-          </span>
+          {props.loadedCount !== undefined && (
+            <span>
+              Showing {props.loadedCount}
+              {typeof props.totalCount === "number" ? ` of ${props.totalCount}` : ""} {label}
+            </span>
+          )}
           {props.hasMore && (
             <button
               type="button"

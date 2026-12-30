@@ -25,7 +25,7 @@ import { openEntry } from "../../lib/quickAddEvent";
 import { Sheet, SHEET_CLOSE_MS } from "../../components/Sheet";
 import { askConfirm } from "../../lib/confirm";
 import { bucketTargets } from "../../lib/buckets";
-import { formatMoney, totalInNPR } from "../../lib/currency";
+import { formatMoney, heldIn, totalInNPR } from "../../lib/currency";
 import { AccountChooser } from "../../components/AccountChooser";
 import { formatNPR } from "../../lib/format";
 import { monthFigures, SAVINGS_BUCKET } from "../../lib/money";
@@ -291,8 +291,15 @@ export default function SavingsPage() {
             <dl className="text-sm divide-y divide-border">
               {savingsAccounts.map((a) => (
                 <div key={a.account} className="flex justify-between gap-3 py-2">
-                  <dt>{a.account}</dt>
-                  <dd className="font-mono tabular-nums">{formatMoney(a.amount, a.currency)}</dd>
+                  <dt>
+                    {a.account}
+                    {!!a.in_goals && (
+                      <span className="block text-xs text-muted-foreground">
+                        <span className="amt">{formatMoney(a.in_goals, a.currency)}</span> of it is for goals
+                      </span>
+                    )}
+                  </dt>
+                  <dd className="font-mono tabular-nums">{formatMoney(heldIn(a), a.currency)}</dd>
                 </div>
               ))}
             </dl>

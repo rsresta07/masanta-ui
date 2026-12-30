@@ -2,6 +2,8 @@
 
 import { Tabs } from "../../components/Tabs";
 import { Card } from "../../components/Card";
+import { CustomRepeat, draftProblem, FIRST_DRAFT } from "../../components/CustomRepeat";
+import { DateField } from "../../components/DateField";
 import { AppearanceAccount } from "../../components/settings/AppearanceAccount";
 import { InstallCard } from "../../components/pwa/InstallCard";
 import { NotificationSettings } from "../../components/settings/NotificationSettings";
@@ -51,7 +53,9 @@ import {
   formatNPR,
   formatShortDate,
   parseAmount,
+  todayISO,
 } from "../../lib/format";
+import { repeatLabel } from "../../lib/repeat";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const FREQ_LABEL: Record<RecurringFrequency, string> = {
@@ -59,6 +63,7 @@ const FREQ_LABEL: Record<RecurringFrequency, string> = {
   monthly: "Monthly",
   quarterly: "Every 3 months",
   yearly: "Yearly",
+  custom: "Custom",
 };
 type Tab = "general" | "accounts" | "recurring" | "limits" | "data";
 const TABS: { key: Tab; label: string }[] = [
@@ -130,6 +135,8 @@ export default function SettingsPage() {
   const [recFreq, setRecFreq] = useState<RecurringFrequency>("monthly");
   const [recDay, setRecDay] = useState(1);
   const [recMonth, setRecMonth] = useState(1);
+  const [recCustom, setRecCustom] = useState(FIRST_DRAFT);
+  const [recStart, setRecStart] = useState(""); // empty is today: a page built ahead must not read the clock
   const handleAddRecurring = async (e: React.FormEvent) => {
     e.preventDefault();
     const amount = parseAmount(recAmt);
@@ -137,6 +144,8 @@ export default function SettingsPage() {
       setError("Enter a name and an amount greater than zero.");
       return;
     }
+    const wrong = recFreq === "custom" ? draftProblem(recCustom) : "";
+    if (wrong) return setError(wrong);
     setSaving(true);
     setError("");
     try {
@@ -149,6 +158,7 @@ export default function SettingsPage() {
         calendar,
         due_day: recFreq === "weekly" ? recDay % 7 : Math.max(1, recDay),
         due_month: recFreq === "quarterly" || recFreq === "yearly" ? recMonth : 0,
+        ...(recFreq === "custom" ? { every: Number(recCustom.every), unit: recCustom.unit, starts_on: recStart || todayISO() } : {}),
       });
       setRecName("");
       setRecAmt("");
@@ -552,7 +562,12 @@ export default function SettingsPage() {
                       </option>
                     ))}
                   </select>
-                  {recFreq === "weekly" ? (
+                  {recFreq === "custom" ? (
+                    <div className="w-full max-w-md space-y-3">
+                      <CustomRepeat value={recCustom} onChange={setRecCustom} />
+                      <DateField label="First time" value={recStart || todayISO()} onChange={setRecStart} />
+                    </div>
+                  ) : recFreq === "weekly" ? (
                     <select
                       aria-label="Weekday"
                       value={recDay % 7}
@@ -636,7 +651,7 @@ export default function SettingsPage() {
                             </p>
                             <p className="text-xs text-muted-foreground">
                               {r.kind === "income" ? "Income" : bucketLabel(r.bucket)} ·{" "}
-                              {FREQ_LABEL[r.frequency] ?? "Monthly"}
+                              {repeatLabel(r)}
                               {r.next_due && (
                                 <>
                                   {" · next "}

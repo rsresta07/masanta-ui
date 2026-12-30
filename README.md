@@ -43,6 +43,7 @@ The browser only talks to this site. `/api/*` is passed on to the API, which kee
 | Transactions | `/transactions` | [Entries](./docs/entries.md) |
 | Budget | `/workbook` | [Budget and months](./docs/budget-and-months.md) |
 | Goals | `/savings` | [Goals and accounts](./docs/goals-and-accounts.md) |
+| More (phone) | `/more` | [App shell](./docs/app-shell.md) |
 | Lent and borrowed | `/loans` | [Entries](./docs/entries.md) |
 | Insights | `/charts` | [Home and forecast](./docs/home-and-forecast.md) |
 | Past months | `/history` | [Budget and months](./docs/budget-and-months.md) |

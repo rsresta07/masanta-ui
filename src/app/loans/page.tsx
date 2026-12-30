@@ -1,23 +1,19 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { createEntries, errorMessage, getBudgetWorkspace, getLoans, pickCurrentMonth, type Loan } from "../../api";
+import { errorMessage, getLoans, type Loan } from "../../api";
 import { AppShell } from "../../components/AppShell";
 import { Card } from "../../components/Card";
-import { DateField } from "../../components/DateField";
-import { useRefreshMoney } from "../../components/EntrySheet";
+import { SETTLE, SettleLoan } from "../../components/SettleLoan";
 import { Sheet } from "../../components/Sheet";
-import { formatMoney } from "../../lib/currency";
-import { formatNPR, formatShortDate, parseAmount, todayISO } from "../../lib/format";
+import { formatNPR, formatShortDate } from "../../lib/format";
 import { openQuickAdd } from "../../lib/quickAddEvent";
 
-const field = "w-full h-11 px-3 rounded-lg bg-background border border-input text-base lg:text-sm";
-
 const PARTS = [
-  { kind: "lent", title: "Owed to you", empty: "Nobody owes you anything.", action: "Got back", add: "Add money you lent" },
-  { kind: "borrowed", title: "You owe", empty: "You owe nobody anything.", action: "Pay back", add: "Add money you borrowed" },
+  { kind: "lent", title: "Owed to you", empty: "Nobody owes you anything.", add: "Add money you lent" },
+  { kind: "borrowed", title: "You owe", empty: "You owe nobody anything.", add: "Add money you borrowed" },
 ] as const;
 
 /** Who owes you and whom you owe. Everything here comes from lent and borrowed entries. */
@@ -53,7 +49,7 @@ export default function LoansPage() {
                           <span className="min-w-0">
                             <span className="block text-sm font-medium truncate">{l.person}</span>
                             <span className="block text-xs text-muted-foreground">
-                              <span className="amt">{formatNPR(l.amount)}</span> · since {formatShortDate(l.since)}
+                              <span className="amt font-medium text-loan">{formatNPR(l.amount)}</span> · since {formatShortDate(l.since)}
                             </span>
                           </span>
                           <button
@@ -61,7 +57,7 @@ export default function LoansPage() {
                             onClick={() => setSettling(l)}
                             className="h-11 lg:h-9 shrink-0 px-4 rounded-full bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer"
                           >
-                            {p.action}
+                            {SETTLE[p.kind]}
                           </button>
                         </li>
                       ))}
@@ -90,70 +86,8 @@ export default function LoansPage() {
         onClose={() => setSettling(null)}
         title={settling?.kind === "lent" ? `Back from ${settling.person}` : `Pay back ${settling?.person ?? ""}`}
       >
-        {settling && <Settle key={settling.kind + settling.person} loan={settling} onDone={() => setSettling(null)} />}
+        {settling && <SettleLoan key={settling.kind + settling.person} loan={settling} onDone={() => setSettling(null)} />}
       </Sheet>
     </AppShell>
-  );
-}
-
-function Settle({ loan, onDone }: { loan: Loan; onDone: () => void }) {
-  const refresh = useRefreshMoney();
-  const { data } = useQuery({ queryKey: ["budget-workspace"], queryFn: getBudgetWorkspace, retry: false });
-  const accounts = pickCurrentMonth(data?.months ?? [])?.accounts ?? [];
-  const [amount, setAmount] = useState(String(loan.amount));
-  const [account, setAccount] = useState("");
-  const [date, setDate] = useState(todayISO());
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  const save = async (e: FormEvent) => {
-    e.preventDefault();
-    const value = parseAmount(amount);
-    if (!(value > 0)) return setError("Enter an amount greater than 0.");
-    setBusy(true);
-    setError("");
-    try {
-      await createEntries([{ kind: loan.kind, category: "", name: loan.person, amount: -value, date, account, to_account: "", bucket: "", note: "" }]);
-      await refresh();
-      onDone();
-    } catch (err) {
-      setError(errorMessage(err, "Could not save."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <form onSubmit={save} className="space-y-4">
-      <label className="block space-y-1">
-        <span className="text-xs text-muted-foreground">Amount (NPR)</span>
-        <input type="text" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className={`${field} font-mono`} />
-        <span className="block text-xs text-muted-foreground">For a part of it, enter just that part. The rest stays on the list.</span>
-      </label>
-      <label className="block space-y-1">
-        <span className="text-xs text-muted-foreground">{loan.kind === "lent" ? "Paid into" : "Paid from"}</span>
-        <select value={account} onChange={(e) => setAccount(e.target.value)} className={field}>
-          <option value="">No account</option>
-          {accounts.map((a) => (
-            <option key={a.account} value={a.account}>
-              {a.account} ({formatMoney(a.amount, a.currency)})
-            </option>
-          ))}
-        </select>
-      </label>
-      <DateField label="Date" value={date} onChange={setDate} />
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      <button
-        type="submit"
-        disabled={busy}
-        className="w-full h-12 rounded-full bg-primary text-primary-foreground text-base font-bold hover:opacity-90 transition cursor-pointer disabled:opacity-50"
-      >
-        {busy ? "Saving..." : "Save"}
-      </button>
-    </form>
   );
 }

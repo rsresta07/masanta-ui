@@ -21,6 +21,7 @@
   --destructive: oklch(0.5150 0.1750 27);
   --destructive-foreground: oklch(1.0000 0 0);
   --warning: oklch(0.5100 0.1050 65);
+  --loan: #1c64b8;
   --logo-petal: #ee8420;
   --logo-petal-light: #f7b538;
   --border: oklch(0.9000 0.0090 156);
@@ -80,6 +81,7 @@
   --destructive: oklch(0.7200 0.1600 25);
   --destructive-foreground: oklch(0.2000 0.0300 25);
   --warning: oklch(0.8200 0.1200 78);
+  --loan: #7db8f7;
   --logo-petal: #ee8420;
   --logo-petal-light: #f7b538;
   --border: oklch(0.3100 0.0120 160);
@@ -136,6 +138,7 @@
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-warning: var(--warning);
+  --color-loan: var(--loan);
   --color-logo-petal: var(--logo-petal);
   --color-logo-petal-light: var(--logo-petal-light);
   --color-border: var(--border);
@@ -245,4 +248,19 @@
 /* Hidden amounts are written as XXXX by the formatters; amounts inside inputs show as dots until you type. */
 .hide-amounts input.font-mono:not(:focus) {
   -webkit-text-security: disc;
+}
+
+/* A long form without boxes: inside `plain-fields` every `field-box` is only a line under its value, green while in use.
+   Sheets it opens are on the body, so their fields keep the box. */
+.plain-fields .field-box {
+  padding-inline: 0;
+  border-width: 0 0 1.5px;
+  border-radius: 0;
+  background: transparent;
+}
+.plain-fields .field-box:is(input:focus, :focus-within) {
+  border-color: var(--primary);
+}
+.plain-fields input.field-box:focus {
+  outline: none;
 }

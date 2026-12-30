@@ -54,6 +54,7 @@ Colors are defined entirely via CSS custom properties in `src/app/globals.css` a
 | Disabled, inactive fill | `bg-muted` / `text-muted-foreground` |
 | Hover state / chip | `bg-accent` / `text-accent-foreground` |
 | Errors, deletions | `bg-destructive` / `text-destructive-foreground` |
+| Lent or borrowed money still open; grey once settled | `text-loan` |
 | Dividers, input borders | `border-border` / `border-input` |
 | Focus rings | `outline-ring` / `ring` |
 | Charts | `var(--chart-1)` through `var(--chart-5)` |
@@ -136,6 +137,12 @@ Scrollbars are thin and in the primary green (`globals.css`). Below `lg` they ar
 - Labels: `text-xs text-muted-foreground mb-1` above the input.
 - Error state: `border-destructive` + `text-destructive text-xs mt-1`.
 - Group related fields under a heading, separated by spacing.
+- Pick one of several: `ChipRow`, small chips in one row to scroll, with the chosen one kept in sight. An account or goal has its amount on a second line. Not a dropdown. Categories (`CategoryPicker`) also have a field that opens a sheet with all of them as small tiles, a search, and *New*.
+- Sections that fold: `Fold` inside `Folds` (`components/Fold.tsx`). The figure stands on the right, so a closed section still says its answer; the one people came for starts open. Each folds by itself. Do not build another accordion.
+- A long form keeps Cancel and Save in a bar that stays in sight, above the tab bar on phones.
+- A form with many lines shows them to read; a click opens one in a `Sheet` to change or remove (`MonthEditor`). Never a page full of fields.
+- The entry form has no boxes: inside `plain-fields` each field marked `field-box` is only a line under its value, green while in use (`globals.css`). For a long form in a sheet; other forms keep the box.
+- Titles: `TitleField`, with titles used before in a list under it while typing.
 - Dates: `DateField`, a calendar of the budget's months that opens in the form under its field, on a row of its own.
 
 ### Category icons
@@ -231,13 +238,13 @@ Desktop: collapsible sidebar (64px/240px) + sticky topbar, + button in the botto
 Adaptive, not merely responsive. Below `lg` (1024px) the product is an installed mobile application (PWA). Binding for every screen, new or changed.
 
 1. **The prediction comes first.** On Home it is on the first screen without scrolling, as two tiles: this month and next month.
-2. **Everything that opens comes from below** as a `Sheet`: add, edit, More, filters, confirmations. No centered dialog, no dropdown panel, no page whose only job is a menu.
+2. **Everything that opens comes from below** as a `Sheet`: add, edit, filters, confirmations. No centered dialog, no dropdown panel. More is the exception: it is a page, because the list was too cramped in a sheet.
 3. **Back closes.** The phone's Back button or gesture closes the top sheet first and only then leaves the page. No extra history steps are left behind.
 4. **Swipe down closes** a sheet, as do a tap outside and the X.
 5. **No browser furniture:** no `confirm` or `alert`, no visible scrollbars, no blue tap flash, no text selection on buttons and bars, no zoom on focusing a field (16px inputs), no rubber-band past the page.
 6. **The main button stays in reach:** pinned at the bottom of the sheet, full width, above the keyboard and home indicator.
 7. **Pressing answers at once** (`active:scale-95` or a tint). Pages and sheets move in under 250 ms, and not at all with `prefers-reduced-motion`.
-8. **Nothing scrolls sideways** except one row of `Tabs` and the accounts on Home. Tiles wrap into two columns at 320px and up.
+8. **Nothing scrolls sideways** except `Tabs`, the accounts on Home and a `ChipRow` in a form. Tiles wrap into two columns at 320px and up.
 9. **Check at 320, 390 and 768px, light and dark,** before calling a screen done.
 
 ### Breakpoints
@@ -254,7 +261,7 @@ Write base classes for mobile; add `md:` and `lg:` upward.
 
 **Bottom nav**
 - `h-16` + `pb-[env(safe-area-inset-bottom)]`: Home, Transactions, + (raised circle), Budget, More
-- 5 items, each at least 44px wide hit area, `size-5` icon with caption label beneath. More opens a sheet with everything else, icon and one-line description per row
+- 5 items, each at least 44px wide hit area, `size-5` icon with caption label beneath. More is a page with everything else in three cards: roomy rows (`min-h-17`) with icon, name and description
 - Active: `text-primary`; inactive: `text-muted-foreground`; pressed: `active:bg-muted/50`
 
 **Mobile top bar**

@@ -34,7 +34,7 @@ manifest.ts         name, icons, shortcuts
 
 1. An entry saved without a connection goes to `offline-queue`.
 2. `OfflineSync` tries when the page opens, when the connection returns, and every 30 seconds.
-3. Entries go in order. A typed line is read again with fresh months, because the entry before it changed them.
+3. Entries go in order, as they were understood when saved. Only a line kept by an older version is read again.
 4. When the server refuses one (400 to 499, except 401, 408 and 429), it moves to `offline-dropped` with the reason, and the page shows it. The newest 20 are kept.
 5. Any other failure keeps the rest for later.
 

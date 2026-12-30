@@ -16,13 +16,11 @@ export function RecentEntries() {
   if (!data || data.items.length === 0) return null;
   return (
     <Card className="px-2 py-4 space-y-3">
-      <div className="flex items-center justify-between px-3">
-        <h2 className="text-base font-bold">Latest entries</h2>
-        <Link href="/transactions" className="flex items-center h-11 -my-2 text-sm font-medium text-primary hover:opacity-80">
-          See all
-        </Link>
-      </div>
+      <h2 className="px-3 text-base font-bold">Latest transactions</h2>
       <TransactionList items={data.items} />
+      <Link href="/transactions" className="mx-3 inline-flex items-center h-11 lg:h-10 px-4 rounded-full bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition">
+        See more
+      </Link>
     </Card>
   );
 }

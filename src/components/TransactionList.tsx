@@ -4,7 +4,8 @@ import { useMemo } from "react";
 import { clsx } from "clsx";
 import type { Transaction } from "../api";
 import { formatMoney } from "../lib/currency";
-import { formatDay, formatNPR } from "../lib/format";
+import { formatDay, formatNPR, formatTime } from "../lib/format";
+import { loanIsOpen, loanState } from "../lib/loans";
 import { SAVINGS_BUCKET } from "../lib/money";
 import { openEntry } from "../lib/quickAddEvent";
 import { CategoryIcon } from "./CategoryIcon";
@@ -30,13 +31,16 @@ function Row({ t, currency, goalView, onOpen }: { t: Transaction; currency?: str
   const where = isTransfer
     ? t.account && t.to_account ? `${t.account} to ${t.to_account}` : t.account || t.to_account
     : t.account && isSaving ? `${back ? "to" : "from"} ${t.account}` : t.account;
+  // A loan is blue while it is open and grey once settled.
+  const loanColor = loanIsOpen(t) ? "text-loan" : "text-muted-foreground";
   const details = [
-    loan || (t.description !== t.category_name && !(goalView && isSaving) && t.category_name),
+    [loan, loanState(t, formatNPR)].filter(Boolean).join(", ") || (t.description !== t.category_name && !(goalView && isSaving) && t.category_name),
     where,
     isSaving && t.to_account && `${back ? "out of" : "kept in"} ${t.to_account}`,
     isSaving && !goalView && (back ? "taken from savings" : "moved to savings"),
     !goalView && t.goal && `${cameIn ? "to" : "from"} ${t.goal}`,
-    !t.linked && (loan ? "settled" : "not counted"),
+    !t.linked && !loan && "not counted",
+    formatTime(t.time),
     t.note,
   ].filter(Boolean).join(" · ");
   return (
@@ -54,12 +58,12 @@ function Row({ t, currency, goalView, onOpen }: { t: Transaction; currency?: str
         {isTransfer ? (
           <span className="font-mono text-sm font-medium text-muted-foreground">{formatMoney(t.amount, currency)}</span>
         ) : (isSaving || loan) && !goalView ? (
-          <span className="font-mono text-sm font-medium whitespace-nowrap text-muted-foreground">
+          <span className={clsx("font-mono text-sm font-medium whitespace-nowrap", loan ? loanColor : "text-muted-foreground")}>
             {value > 0 && "+"}
             {formatNPR(Math.abs(t.amount))}
           </span>
         ) : (
-          <Signed value={value} className={clsx("text-sm font-bold", value > 0 ? "text-primary" : "text-foreground")} />
+          <Signed value={value} className={clsx("text-sm font-bold", loan ? loanColor : value > 0 ? "text-primary" : "text-foreground")} />
         )}
       </button>
     </li>
@@ -97,7 +101,7 @@ export function TransactionList({
     <div className="space-y-5">
       {days.map((d) => (
         <section key={d.date} aria-label={formatDay(d.date)}>
-          <h3 className="flex items-baseline justify-between px-3 pb-1 text-xs font-medium text-muted-foreground">
+          <h3 className={clsx("flex items-baseline justify-between px-3 text-xs font-medium text-muted-foreground", goalView ? "pb-1" : "sticky top-[calc(3.5rem+env(safe-area-inset-top))] lg:top-14 z-10 bg-card py-2")}>
             <span>{formatDay(d.date)}</span>
             {!goalView && <Signed value={d.total} />}
           </h3>

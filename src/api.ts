@@ -1,5 +1,6 @@
 import axios from "axios";
 import type { Calendar } from "./lib/bs";
+import type { UsedTitle } from "./lib/titles";
 
 // Same-origin by default: next.config.ts forwards /api to the Go server, so the sign-in cookie is
 // first-party on any host. Set NEXT_PUBLIC_API_URL only to call an API directly.
@@ -78,6 +79,8 @@ export interface EntryInput {
   amount: number;
   /** YYYY-MM-DD; picks the month it counts in. */
   date: string;
+  /** HH:MM on that day, or empty. */
+  time?: string;
   account: string;
   to_account: string;
   bucket: string;
@@ -92,6 +95,8 @@ export interface Transaction {
   amount: number;
   description: string;
   date: string;
+  /** HH:MM; left out when not known. */
+  time?: string;
   category_name: string;
   bucket: string;
   account: string;
@@ -100,6 +105,8 @@ export interface Transaction {
   goal?: string;
   /** Counted in its month. Bank statement rows are only listed. */
   linked: boolean;
+  /** The part of a loan that has not come back; 0 for everything else. Missing from an older API. */
+  still_open?: number;
   /** Income minus spending of that whole day; savings are neither. */
   day_total?: number;
 }
@@ -139,6 +146,9 @@ export interface Loan {
   /** YYYY-MM-DD */
   since: string;
 }
+
+/** Titles used before with what they were filed under last, most used first. */
+export const getTitles = async (): Promise<UsedTitle[]> => (await axios.get(`${API_BASE}/transactions/titles`)).data;
 
 export const getLoans = async (): Promise<Loan[]> => (await axios.get(`${API_BASE}/loans`)).data;
 
@@ -706,7 +716,8 @@ export const deleteCategory = async (id: string): Promise<void> => {
   await axios.delete(`${API_BASE}/categories/${id}`);
 };
 
-export type RecurringFrequency = "weekly" | "monthly" | "quarterly" | "yearly";
+export type RecurringFrequency = "weekly" | "monthly" | "quarterly" | "yearly" | "custom";
+export type RepeatUnit = "day" | "week" | "month" | "year";
 
 export interface RecurringItem {
   id: string;
@@ -720,6 +731,10 @@ export interface RecurringItem {
   due_day: number;
   /** Month 1-12 for quarterly/yearly. */
   due_month: number;
+  /** Only when custom: every 2 "week", counted from `starts_on` (YYYY-MM-DD). Missing from an older API. */
+  every?: number;
+  unit?: RepeatUnit | "";
+  starts_on?: string;
   /** Amount normalised to one month. */
   monthly_cost: number;
   /** Next due date, YYYY-MM-DD. */
@@ -751,6 +766,9 @@ export const createRecurringItem = async (data: {
   calendar: Calendar;
   due_day?: number;
   due_month?: number;
+  every?: number;
+  unit?: RepeatUnit;
+  starts_on?: string;
 }): Promise<RecurringItem> => {
   const response = await axios.post(`${API_BASE}/budget/recurring`, data);
   return response.data;

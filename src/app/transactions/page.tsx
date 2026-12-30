@@ -37,7 +37,7 @@ export default function TransactionsPage() {
   const from = month?.start_date.slice(0, 10);
   const to = month?.end_date.slice(0, 10);
 
-  const { items, total, summary, isLoading, error, hasMore, isFetchingMore, fetchMore } = useInfiniteList(
+  const { items, summary, isLoading, error, hasMore, isFetchingMore, fetchMore } = useInfiniteList(
     ["transactions", term, category, account, kind, from ?? "", to ?? ""],
     (p) =>
       getTransactions({
@@ -176,9 +176,6 @@ export default function TransactionsPage() {
               hasMore={hasMore}
               isFetchingNextPage={isFetchingMore}
               onLoadMore={fetchMore}
-              loadedCount={items.length}
-              totalCount={total}
-              itemLabel="entries"
             />
           </Card>
         )}

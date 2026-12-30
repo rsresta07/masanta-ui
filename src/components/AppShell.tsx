@@ -33,7 +33,6 @@ import { openQuickAdd } from "../lib/quickAddEvent";
 import { Login } from "./Login";
 import { ConfirmSheet } from "./ConfirmSheet";
 import { EyeButton } from "./EyeButton";
-import { MoreSheet } from "./MoreSheet";
 import { EntrySheet } from "./EntrySheet";
 import { OfflineSync } from "./OfflineSync";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
@@ -53,7 +52,10 @@ const MAIN_NAV: NavItem[] = [
   { href: "/workbook", label: "Budget", icon: PieChart },
 ];
 
-/** Everything that is not in the mobile bar; the More sheet lists these. */
+/** The last one in the mobile bar: a page that lists the rest of the app. */
+const MORE: NavItem = { href: "/more", label: "More", icon: Menu };
+
+/** Everything that is not in the mobile bar; the More page lists these. */
 const MORE_NAV: NavItem[] = [
   { href: "/savings", label: "Goals", icon: Target, hint: "What you are saving for" },
   { href: "/loans", label: "Lent and borrowed", icon: HandCoins, hint: "Who owes you, and whom you owe" },
@@ -63,6 +65,13 @@ const MORE_NAV: NavItem[] = [
   { href: "/categories", label: "Categories", icon: Tags, hint: "Icons, colors and types" },
   { href: "/import", label: "Import data", icon: FileUp, hint: "Cashew, bank CSV or Excel" },
   { href: "/settings", label: "Settings", icon: Settings, hint: "Accounts, bills, limits, theme, sign out" },
+];
+
+/** The groups on the More page. */
+export const MORE_GROUPS: { label: string; items: NavItem[] }[] = [
+  { label: "Your money", items: MORE_NAV.slice(0, 2) },
+  { label: "Look back and ahead", items: MORE_NAV.slice(2, 5) },
+  { label: "Set up", items: MORE_NAV.slice(5) },
 ];
 
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
@@ -82,7 +91,6 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
   const pathname = usePathname();
   const queryClient = useQueryClient();
   const router = useRouter();
-  const [moreOpen, setMoreOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const { hidden, toggle: toggleHidden } = useHiddenAmounts();
 
@@ -115,7 +123,10 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
     return <Login onLoginSuccess={() => queryClient.invalidateQueries({ queryKey: ["auth-me"] })} />;
   }
 
-  const inMainNav = MAIN_NAV.some((i) => i.href === pathname);
+  const inBar = [...MAIN_NAV, MORE].some((i) => i.href === pathname);
+  /** The item of the navigation this page is under. */
+  const section = pathname.startsWith("/workbook/") ? "/workbook" : pathname;
+  const inMainNav = MAIN_NAV.some((i) => i.href === section);
   const sideButton = clsx(
     "w-full flex items-center gap-3 h-10 px-4 rounded-full text-sm font-medium text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors cursor-pointer",
     collapsed && "justify-center px-0",
@@ -171,7 +182,7 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
               )}
               {group.items.map((item) => {
                 const Icon = item.icon;
-                const active = pathname === item.href;
+                const active = section === item.href;
                 return (
                   <Link
                     key={item.href}
@@ -218,7 +229,7 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
 
         <header className="app-chrome lg:hidden flex min-h-14 pt-[env(safe-area-inset-top)] items-center justify-between gap-2 px-4 bg-background/85 backdrop-blur-md sticky top-0 z-30">
           <div className="flex items-center gap-1 min-w-0">
-            {!inMainNav && (
+            {!inBar && (
               <button
                 type="button"
                 onClick={() => (window.history.length > 1 ? router.back() : router.push("/"))}
@@ -260,21 +271,11 @@ export function AppShell({ title, subtitle, actions, children }: AppShellProps) 
               <Plus className="size-6" />
             </span>
           </button>
-          {mobileLink(MAIN_NAV[2], pathname === MAIN_NAV[2].href)}
-          <button
-            type="button"
-            onClick={() => setMoreOpen(true)}
-            aria-haspopup="dialog"
-            aria-expanded={moreOpen}
-            className={clsx(mobileTab(!inMainNav || moreOpen), "cursor-pointer")}
-          >
-            <Menu className="size-5" />
-            <span className="text-[11px] font-medium leading-none">More</span>
-          </button>
+          {mobileLink(MAIN_NAV[2], section === MAIN_NAV[2].href)}
+          {mobileLink(MORE, !inMainNav)}
         </div>
       </nav>
 
-      <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} items={MORE_NAV} pathname={pathname} />
       <EntrySheet />
       <ConfirmSheet />
       <OfflineSync />

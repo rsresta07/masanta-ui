@@ -28,7 +28,7 @@ import { Sheet } from "../Sheet";
 const field = "w-full h-11 px-3 rounded-md bg-background border border-input text-base lg:text-sm";
 const SPENDING = ["Fundamentals", "Fun Bucket"] as const;
 
-/** One-time costs nobody can guess from the past: trips, tax, weddings. They count in the prediction. */
+/** One-time costs nobody can guess from the past: trips, tax, weddings. They count in the prediction. Shows nothing without any: the first one is added as Upcoming in the entry sheet. */
 export function PlannedCosts({ plans, months, looks }: { plans: PlannedCost[]; months: BudgetMonth[]; looks: CategoryLook[] }) {
   const [adding, setAdding] = useState(false);
   const [paying, setPaying] = useState<PlannedCost | null>(null);
@@ -37,7 +37,7 @@ export function PlannedCosts({ plans, months, looks }: { plans: PlannedCost[]; m
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries();
   const month = pickCurrentMonth(months);
-  if (!month) return null;
+  if (!month || !plans.length) return null;
 
   const remove = async (p: PlannedCost) => {
     if (!(await askConfirm(`Remove "${p.name}"?`, { detail: "It will no longer count in the prediction.", action: "Remove" }))) return;
@@ -57,7 +57,7 @@ export function PlannedCosts({ plans, months, looks }: { plans: PlannedCost[]; m
           <h2 id="planned" className="text-base font-bold">
             Planned costs
           </h2>
-          <p className="text-sm text-muted-foreground mt-0.5">One-time things the forecast can&apos;t guess: a trip, tax, a wedding.</p>
+          <p className="text-sm text-muted-foreground mt-0.5">One-time costs that are coming. They count in the forecast.</p>
         </div>
         <button
           type="button"
@@ -68,39 +68,37 @@ export function PlannedCosts({ plans, months, looks }: { plans: PlannedCost[]; m
           Plan
         </button>
       </div>
-      {plans.length > 0 && (
-        <ul className="grid lg:grid-cols-2 lg:gap-x-10">
-          {plans.map((p) => (
-            <li key={p.id} className="flex items-center gap-3 min-h-14">
-              <CategoryIcon name={p.category} />
-              <div className="flex-1 min-w-0">
-                <p className="truncate text-sm font-medium">{p.name}</p>
-                <p className={clsx("text-xs", p.overdue ? "text-warning" : "text-muted-foreground")}>
-                  <span className="font-mono">{formatNPR(p.amount)}</span> · {p.overdue ? `${p.month} is over, not counted` : p.month}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setPaying(p);
-                  setPayOpen(true);
-                }}
-                className="h-11 lg:h-9 px-4 rounded-full bg-primary/15 text-primary text-sm font-medium hover:opacity-80 active:scale-95 transition cursor-pointer"
-              >
-                Paid
-              </button>
-              <button
-                type="button"
-                onClick={() => void remove(p)}
-                aria-label={`Remove ${p.name}`}
-                className="-ml-2 -mr-2 flex items-center justify-center size-11 rounded-full text-muted-foreground hover:text-destructive transition cursor-pointer"
-              >
-                <Trash2 className="size-4" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul className="grid lg:grid-cols-2 lg:gap-x-10">
+        {plans.map((p) => (
+          <li key={p.id} className="flex items-center gap-3 min-h-14">
+            <CategoryIcon name={p.category} />
+            <div className="flex-1 min-w-0">
+              <p className="truncate text-sm font-medium">{p.name}</p>
+              <p className={clsx("text-xs", p.overdue ? "text-warning" : "text-muted-foreground")}>
+                <span className="font-mono">{formatNPR(p.amount)}</span> · {p.overdue ? `${p.month} is over, not counted` : p.month}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setPaying(p);
+                setPayOpen(true);
+              }}
+              className="h-11 lg:h-9 px-4 rounded-full bg-primary/15 text-primary text-sm font-medium hover:opacity-80 active:scale-95 transition cursor-pointer"
+            >
+              Paid
+            </button>
+            <button
+              type="button"
+              onClick={() => void remove(p)}
+              aria-label={`Remove ${p.name}`}
+              className="-ml-2 -mr-2 flex items-center justify-center size-11 rounded-full text-muted-foreground hover:text-destructive transition cursor-pointer"
+            >
+              <Trash2 className="size-4" />
+            </button>
+          </li>
+        ))}
+      </ul>
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}

@@ -7,11 +7,14 @@ export function Tabs<K extends string | number>({
   value,
   onChange,
   label,
+  fill,
 }: {
   tabs: readonly { key: K; label: string }[];
   value: K;
   onChange: (key: K) => void;
   label: string;
+  /** A few tabs that share the whole width. */
+  fill?: boolean;
 }) {
   const active = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -25,7 +28,7 @@ export function Tabs<K extends string | number>({
 
   return (
     <div role="group" aria-label={label} className="relative -mx-4 px-4 lg:mx-0 lg:px-0 overflow-x-auto">
-      <div className="flex gap-1 p-1 w-fit rounded-full bg-muted">
+      <div className={clsx("flex gap-1 p-1 rounded-full bg-muted", !fill && "w-fit")}>
         {tabs.map((t) => (
           <button
             key={t.key}
@@ -34,6 +37,7 @@ export function Tabs<K extends string | number>({
             ref={value === t.key ? active : undefined}
             onClick={() => onChange(t.key)}
             className={clsx(
+              fill && "flex-1",
               "h-10 lg:h-9 px-4 rounded-full text-sm font-medium whitespace-nowrap transition cursor-pointer",
               value === t.key ? "bg-card text-foreground shadow-2xs" : "text-muted-foreground hover:text-foreground",
             )}

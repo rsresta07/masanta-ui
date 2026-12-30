@@ -1,3 +1,5 @@
+import { takeAccount } from "./smart";
+
 export const BUCKET_NAMES = ["Fundamentals", "Fun Bucket", "Future You"] as const;
 
 export interface QuickAddSplit {
@@ -7,7 +9,8 @@ export interface QuickAddSplit {
 }
 
 export interface QuickAddResult {
-  category: string;
+  /** The words that are left: a category, a title, or both. */
+  what: string;
   amount: number;
   bucket?: string;
   account?: string;
@@ -41,8 +44,8 @@ function matchBucket(tag: string): string | undefined {
 
 /**
  * Parses one line such as "coffee 150 #fun esewa" or "+salary 30000 cash".
- * The first number is the amount, "#word" picks the bucket, a word equal to an
- * account name picks the account, a leading "+" marks income; the rest is the category.
+ * The first number is the amount, "#word" picks the bucket, words that name an account
+ * pick it (`takeAccount`), a leading "+" marks income; the rest says what it was.
  */
 export function parseQuickAdd(
   input: string,
@@ -56,7 +59,6 @@ export function parseQuickAdd(
   let income = false;
   let amount: number | undefined;
   let bucket: string | undefined;
-  let account: string | undefined;
   let tag: string | undefined;
   const words: string[] = [];
 
@@ -78,18 +80,14 @@ export function parseQuickAdd(
       amount = num;
       continue;
     }
-    const acc = accounts.find((a) => a.toLowerCase() === raw.toLowerCase());
-    if (acc && words.length > 0) {
-      account = acc;
-      continue;
-    }
     words.push(raw);
   }
 
   if (amount === undefined || words.length === 0) return null;
-  const category = words.join(" ");
+  const { account, rest } = takeAccount(words, accounts);
+  const what = rest.join(" ");
   return {
-    category: category.charAt(0).toUpperCase() + category.slice(1),
+    what: what.charAt(0).toUpperCase() + what.slice(1),
     amount,
     bucket,
     account,

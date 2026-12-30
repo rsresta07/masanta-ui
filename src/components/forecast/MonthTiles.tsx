@@ -3,8 +3,8 @@
 import { clsx } from "clsx";
 import { EyeButton } from "../EyeButton";
 import { formatNPR } from "../../lib/format";
+import type { MonthView } from "../../lib/monthView";
 
-export type MonthView = "now" | "next";
 
 /** Phones only: both predictions side by side; tapping one picks the month shown below. */
 export function MonthTiles({

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CloudOff, X } from "lucide-react";
-import { createEntries, errorMessage, getBudgetWorkspace } from "../api";
+import { errorMessage, getBudgetWorkspace } from "../api";
 import {
   QUEUE_EVENT,
   addDropped,
@@ -36,7 +36,7 @@ export function OfflineSync() {
       for (const item of queuedLines()) {
         try {
           if (item.entries?.length) {
-            await createEntries(item.entries);
+            await savePlan({ entries: item.entries, tag: item.tag, unsure: false, accountGuessed: false });
             removeQueued(item.id);
             continue;
           }

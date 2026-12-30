@@ -18,13 +18,12 @@ src/app/layout.tsx
         ├── NotificationBell
         ├── <page>
         ├── EntrySheet         add or change an entry, from anywhere
-        ├── MoreSheet          the other pages, on a phone
         ├── ConfirmSheet       "Are you sure?"
         └── OfflineSync        sends entries made offline
 ```
 
 - **Computer:** a sidebar that can be collapsed.
-- **Phone:** a bar at the bottom with Home, Transactions, add, Budget and More.
+- **Phone:** a bar at the bottom with Home, Transactions, add, Budget and More. [More](../src/app/more/page.tsx) (`/more`) is a page that lists everything else.
 
 ---
 
@@ -80,7 +79,7 @@ Also: the last account used (`qe-expense-account`), saved lines (`quick-template
 ## 5. Source Files Reference
 
 * [src/app/layout.tsx](../src/app/layout.tsx), [src/app/providers.tsx](../src/app/providers.tsx)
-* [src/components/AppShell.tsx](../src/components/AppShell.tsx), [src/components/MoreSheet.tsx](../src/components/MoreSheet.tsx)
+* [src/components/AppShell.tsx](../src/components/AppShell.tsx)
 * [src/components/Sheet.tsx](../src/components/Sheet.tsx), [src/components/ConfirmSheet.tsx](../src/components/ConfirmSheet.tsx)
 * [src/api.ts](../src/api.ts)
 * [src/lib/prefs.ts](../src/lib/prefs.ts), [src/lib/privacy.ts](../src/lib/privacy.ts): theme, hidden amounts

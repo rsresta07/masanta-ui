@@ -1,4 +1,5 @@
 import type { EntryInput } from "../api";
+import type { QuickLinePlan } from "./quickEntry";
 
 const KEY = "offline-queue";
 const DROPPED_KEY = "offline-dropped";
@@ -8,8 +9,9 @@ export interface QueuedLine {
   line: string;
   /** YYYY-MM-DD the person picked. */
   date: string;
-  /** Filled in with the form: sent as they are instead of reading the line again. */
+  /** Sent as they are. Only lines kept by an older version have none, and are read again. */
   entries?: EntryInput[];
+  tag?: QuickLinePlan["tag"];
   queuedAt: number;
 }
 
@@ -27,12 +29,13 @@ export function queuedLines(): QueuedLine[] {
   return read<QueuedLine>(KEY).filter((q) => typeof q?.line === "string" && typeof q?.date === "string");
 }
 
-export function enqueueLine(line: string, date: string, entries?: EntryInput[]): QueuedLine {
+export function enqueueLine(line: string, date: string, entries?: EntryInput[], tag?: QuickLinePlan["tag"]): QueuedLine {
   const item: QueuedLine = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     line,
     date,
     entries,
+    tag,
     queuedAt: Date.now(),
   };
   localStorage.setItem(KEY, JSON.stringify([...queuedLines(), item]));

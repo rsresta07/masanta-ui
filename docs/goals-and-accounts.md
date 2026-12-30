@@ -13,14 +13,14 @@ API side: [Goals and accounts](https://github.com/rsresta07/masanta-api/blob/mai
 | `/savings` | Goals: progress, where the money is, where it came from, how long it will take |
 | `MoveMoneyModal` | Moves money between an account and a goal |
 | `/settings?tab=accounts` | Balances, currencies, which accounts are savings |
-| Home, `AccountStrip` | All accounts in a row, or a link to add the first one |
+| Home, `AccountStrip` | All accounts in a row, each with its amount, then a link to edit them |
 | `AccountChooser`, on all three | Marks accounts as savings |
 
 ---
 
 ## 2. State & Workflows
 
-- **Goal money is shown apart** from an account's own balance, and never as money to spend.
+- **Goal money is part of what an account shows**, with how much of it is for goals under it on Goals. Pickers show only the total. It is never counted as money to spend.
 - **A savings account** is kept out of what you can spend as a whole. Marking one moves no money.
 - **Keep it in** puts goal money in another account than it came from. It is in `EntrySheet` and `MoveMoneyModal`, and starts as the same account. Going back, *Take it out of* starts with an account that holds some of the goal (`goalMoneyFrom` in [whatif.ts](../src/lib/whatif.ts)).
 - **Moving money** saves an ordinary entry, so it can be changed or deleted in Transactions.

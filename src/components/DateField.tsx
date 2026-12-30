@@ -31,7 +31,7 @@ export function DateField({ label, value, onChange, optional }: { label: string;
         aria-label={`${label}: ${day === null ? "none" : `${dateInWords(day, cal)}, ${formatDay(value)}`}`}
         onClick={() => setOpen(!open)}
         className={clsx(
-          "w-full h-11 px-3 flex items-center justify-between gap-2 rounded-lg bg-background border text-base lg:text-sm transition cursor-pointer",
+          "field-box w-full h-11 px-3 flex items-center justify-between gap-2 rounded-lg bg-background border text-base lg:text-sm transition cursor-pointer",
           open ? "border-primary" : "border-input",
         )}
       >

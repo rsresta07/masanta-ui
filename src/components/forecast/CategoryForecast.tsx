@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
 import { clsx } from "clsx";
 import type { BudgetPrediction, Outlook } from "../../api";
 import { formatNPR } from "../../lib/format";
@@ -8,7 +8,7 @@ import { categoryReason } from "../../lib/forecast";
 import { lookOf } from "../../lib/look";
 import { SAVINGS_BUCKET } from "../../lib/money";
 import { Card } from "../Card";
-import type { MonthView } from "./MonthTiles";
+import type { MonthView } from "../../lib/monthView";
 import { CategoryIcon, useLooks } from "../CategoryIcon";
 
 const FIRST = 5;
@@ -22,13 +22,15 @@ interface Row {
 }
 
 /** Which categories make up a prediction, biggest first, for this month or the next. */
-export function CategoryForecast({ pred, outlook, view, onView, tiled }: {
+export function CategoryForecast({ pred, outlook, view, onView, tiled = false, full = false }: {
   pred?: BudgetPrediction;
   outlook?: Outlook | null;
   view: MonthView;
   onView: (v: MonthView) => void;
   /** On phones the tiles at the top already pick the month. */
-  tiled: boolean;
+  tiled?: boolean;
+  /** All of them, on a page that already has the title. */
+  full?: boolean;
 }) {
   const looks = useLooks();
   const now: Row[] = (outlook?.categories ?? [])
@@ -56,7 +58,6 @@ export function CategoryForecast({ pred, outlook, view, onView, tiled }: {
     { key: "next", label: "Next month", rows: next },
   ];
   const shownTabs = tabs.filter((t) => t.rows.length > 0);
-  const [all, setAll] = useState(false);
   const active = shownTabs.find((t) => t.key === view) ?? shownTabs[0];
   if (!active) return null;
 
@@ -67,7 +68,7 @@ export function CategoryForecast({ pred, outlook, view, onView, tiled }: {
   return (
     <Card aria-labelledby="where" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="where" className="text-base font-bold">
+        <h2 id="where" className={clsx("text-base font-bold", full && "sr-only")}>
           Where it will likely go
         </h2>
         {shownTabs.length > 1 && (
@@ -77,10 +78,7 @@ export function CategoryForecast({ pred, outlook, view, onView, tiled }: {
                 key={t.key}
                 type="button"
                 aria-pressed={active.key === t.key}
-                onClick={() => {
-                  onView(t.key);
-                  setAll(false);
-                }}
+                onClick={() => onView(t.key)}
                 className={clsx(
                   "h-9 px-3.5 rounded-full text-sm font-medium transition cursor-pointer",
                   active.key === t.key ? "bg-card text-foreground shadow-2xs" : "text-muted-foreground hover:text-foreground",
@@ -93,7 +91,7 @@ export function CategoryForecast({ pred, outlook, view, onView, tiled }: {
         )}
       </div>
       <ul className="space-y-4">
-        {(all ? rows : rows.slice(0, FIRST)).map((r) => {
+        {(full ? rows : rows.slice(0, FIRST)).map((r) => {
           const { color } = lookOf(r.category, looks);
           const width = (v: number) => `${Math.min(100, Math.max(v > 0 ? 2 : 0, (v / top) * 100))}%`;
           return (
@@ -117,14 +115,13 @@ export function CategoryForecast({ pred, outlook, view, onView, tiled }: {
           );
         })}
       </ul>
-      {rows.length > FIRST && (
-        <button
-          type="button"
-          onClick={() => setAll((s) => !s)}
-          className="h-11 lg:h-10 px-4 rounded-full bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer"
+      {!full && rows.length > FIRST && (
+        <Link
+          href="/forecast"
+          className="inline-flex items-center h-11 lg:h-10 px-4 rounded-full bg-secondary text-secondary-foreground text-sm font-medium hover:opacity-90 transition cursor-pointer"
         >
-          {all ? "Show fewer" : `Show ${rows.length - FIRST} more`}
-        </button>
+          See more
+        </Link>
       )}
       {active.key === "next" && saving.length > 0 && (
         <p className="text-sm text-muted-foreground">
